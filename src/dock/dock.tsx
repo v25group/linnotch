@@ -1,7 +1,7 @@
 // The desktop dock (src-tauri/src/dock.rs): small tiles along the bottom of the screen. Start, search
 // and your apps in the middle; in the right corner network, sound, battery and the clock.
 // It has a window of its own, so it doesn't share state with the island.
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { AnimatePresence, motion } from "motion/react";
@@ -245,14 +245,19 @@ function useWidth() {
 
 /** What's open above the dock: its own menu, an app's (when Windows has none), or an app's windows.
  *  `stays`: opened by a click, so the mouse may leave it. */
-type Panel = { kind: "dock" | "app" | "windows"; x: number; key: string; stays: boolean };
+type Panel = { kind: "dock" | "app" | "windows"; x: number; key: string; stays: boolean; previews: Preview[] };
+
+const previewsOf = (key: string) => invoke<Preview[]>("dock_windows", { key }).catch((): Preview[] => []);
 
 /** An app's open windows, to choose from. */
-function Previews({ app, onPick }: { app: App; onPick: () => void }) {
-  const [list, setList] = useState<Preview[]>([]);
+function Previews({ app, first, onPick }: { app: App; first: Preview[]; onPick: () => void }) {
+  const [list, setList] = useState(first);
+  const had = useRef(app.windows);
   useEffect(() => {
+    if (had.current === app.windows) return;
+    had.current = app.windows; // one was opened or closed
     let gone = false;
-    invoke<Preview[]>("dock_windows", { key: app.key }).then((l) => gone || setList(l)).catch(() => {});
+    previewsOf(app.key).then((l) => gone || setList(l));
     return () => void (gone = true);
   }, [app.key, app.windows]);
   const shut = (window: number) => run("dock_shut", { key: app.key, window });
@@ -293,6 +298,8 @@ export default function Dock() {
   const [panelSize, setPanelSize] = useState({ width: 0, height: 0 });
   const panelRef = useRef<HTMLDivElement>(null);
   const hover = useRef(0); // the timer that opens or closes previews
+  const asked = useRef(0); // counts what was asked for, so previews that arrive too late don't open
+  const clicked = useRef(false); // previews asked for by a click are coming: the mouse may leave
   const [opening, setOpening] = useState<Record<string, number>>({}); // app -> windows it had when clicked
   const [bin, setBin] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -339,7 +346,10 @@ export default function Dock() {
     hover.current = window.setTimeout(action, ms);
   };
   // What a click opened stays until the next click; previews go when the mouse leaves.
-  const leave = () => after(280, () => setPanel((p) => (p?.stays ? p : null)));
+  const leave = () => {
+    if (!clicked.current) asked.current++;
+    after(280, () => setPanel((p) => (p?.stays ? p : null)));
+  };
   useEffect(() => {
     if (!over) leave(); // no "pointer left" comes from a window that lets the mouse through
   }, [over]);
@@ -361,10 +371,13 @@ export default function Dock() {
   const above = size + MARGIN + 12;
   const half = panelSize.width / 2 + 8;
   const panelX = shown ? Math.min(Math.max(shown.x, half), room - half) : 0;
-  useEffect(() => {
+  // Measured before it's painted: its place depends on its width, and it must not be seen moving there.
+  useLayoutEffect(() => {
     const el = panelRef.current;
     if (!el || !shown) return;
-    const watcher = new ResizeObserver(() => setPanelSize({ width: el.offsetWidth, height: el.offsetHeight }));
+    const measure = () => setPanelSize((s) => (s.width === el.offsetWidth && s.height === el.offsetHeight ? s : { width: el.offsetWidth, height: el.offsetHeight }));
+    measure();
+    const watcher = new ResizeObserver(measure);
     watcher.observe(el);
     return () => watcher.disconnect();
   }, [shown]);
@@ -392,9 +405,18 @@ export default function Dock() {
     });
   };
 
-  const close = () => (clearTimeout(hover.current), setPanel(null));
+  const close = () => (clearTimeout(hover.current), asked.current++, (clicked.current = false), setPanel(null));
   const pick = (action: () => void) => () => (close(), action());
-  const openPanel = (kind: Panel["kind"], x: number, key = "", stays = true) => (clearTimeout(hover.current), setPanel({ kind, x, key, stays }));
+  const openPanel = (kind: Panel["kind"], x: number, key = "", stays = true) => (clearTimeout(hover.current), asked.current++, (clicked.current = false), setPanel({ kind, x, key, stays, previews: [] }));
+  // The pictures come first, so it opens at its full size.
+  const openPreviews = async (x: number, key: string, stays: boolean) => {
+    const mine = ++asked.current;
+    clicked.current = stays;
+    const previews = await previewsOf(key);
+    if (mine !== asked.current) return;
+    clicked.current = false;
+    if (previews.length) setPanel({ kind: "windows", x, key, stays, previews });
+  };
   const dockMenu = (x: number) => openPanel("dock", x);
   const tile = { size, quiet: !!shown, onMenu: dockMenu };
   const key = (action: string) => pick(() => run("dock_key", { action }));
@@ -402,12 +424,13 @@ export default function Dock() {
   const clickApp = (app: App) => (x: number) => {
     if (app.windows < 2) return pick(() => launch(app, "dock_click"))();
     if (shown?.kind === "windows" && shown.stays && shown.key === app.key) return close();
-    openPanel("windows", x, app.key);
+    clearTimeout(hover.current);
+    openPreviews(x, app.key, true);
   };
   const hoverApp = (app: App) => (x: number | null) => {
-    if (shown?.stays) return;
+    if (shown?.stays || clicked.current) return;
     if (x === null || !app.windows) return leave();
-    after(shown ? 80 : 450, () => setPanel({ kind: "windows", x, key: app.key, stays: false }));
+    after(shown ? 80 : 450, () => openPreviews(x, app.key, false));
   };
   const appMenu = (app: App) => async (x: number) => {
     close();
@@ -448,7 +471,7 @@ export default function Dock() {
           <motion.div key="panel" ref={panelRef} onPointerEnter={() => clearTimeout(hover.current)} onPointerLeave={leave} initial={{ opacity: 0, y: 6, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.12 }}
             onClick={(e) => e.stopPropagation()} className={`fixed rounded-xl p-1 ${shown.kind === "windows" ? "w-max" : "w-46"} ${surface}`}
             style={{ left: panelX - panelSize.width / 2, bottom: above }}>
-            {shown.kind === "windows" && chosen ? <Previews app={chosen} onPick={close} /> : chosen ? (
+            {shown.kind === "windows" && chosen ? <Previews key={chosen.key} app={chosen} first={shown.previews} onPick={close} /> : chosen ? (
               <>
                 <div className="truncate px-2.5 pt-1 pb-1 text-[10.5px] text-(--dim)">{chosen.name}</div>
                 <MenuItem onClick={pick(() => launch(chosen, "dock_open"))}>{chosen.windows ? "New window" : "Open"}</MenuItem>
