@@ -57,34 +57,92 @@ pub fn fullscreen_app_running() -> bool {
 }
 
 /// A borderless window (F11 browser, video player, borderless game) filling the primary monitor.
-/// Maximized windows don't count, even where they spill past the edges (auto-hide taskbar).
 fn foreground_covers_primary_monitor() -> bool {
-    use windows::Win32::Foundation::{POINT, RECT};
-    use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTOPRIMARY, MONITORINFO, MonitorFromPoint, MonitorFromWindow};
-    use windows::Win32::UI::WindowsAndMessaging::{GetClassNameW, GetWindowRect, IsZoomed};
-    let h = HWND(foreground_window() as *mut _);
-    if h.0.is_null() || unsafe { IsZoomed(h) }.as_bool() {
-        return false;
+    use std::sync::atomic::{AtomicIsize, Ordering::Relaxed};
+    use windows::Win32::UI::WindowsAndMessaging::{GA_ROOTOWNER, GetAncestor};
+    /// The last window that was fullscreen.
+    static LAST: AtomicIsize = AtomicIsize::new(0);
+    let front = HWND(foreground_window() as *mut _);
+    // A dialog or bubble of a fullscreen app can have the focus instead of the app's big window.
+    for h in [front, unsafe { GetAncestor(front, GA_ROOTOWNER) }] {
+        if fills_primary_monitor(h) {
+            LAST.store(h.0 as isize, Relaxed);
+            return true;
+        }
     }
-    let mut class = [0u16; 32];
-    let n = unsafe { GetClassNameW(h, &mut class) } as usize;
-    // The desktop and the taskbar are as big as the screen but are never "fullscreen apps".
-    if matches!(String::from_utf16_lossy(&class[..n]).as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd") {
-        return false;
+    // It still is while something else has the focus, unless that took its place where the notch sits.
+    // Nothing has it for a moment while it moves from one window to another.
+    let last = HWND(LAST.load(Relaxed) as *mut _);
+    if !last.0.is_null() && (front.0.is_null() || !takes_over(front, last)) && fills_primary_monitor(last) {
+        return true;
     }
+    LAST.store(0, Relaxed);
+    false
+}
+
+/// Whether `front`, which has the focus, covers the middle of the top edge in place of `last`. Another
+/// monitor's windows don't, and neither do small pop-ups of the fullscreen app itself.
+fn takes_over(front: HWND, last: HWND) -> bool {
+    use windows::Win32::Foundation::RECT;
+    use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITORINFO};
+    use windows::Win32::UI::WindowsAndMessaging::{GetWindowRect, GetWindowThreadProcessId, IsZoomed};
+    let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+    let (mut rect, mut ours, mut theirs) = (RECT::default(), 0, 0);
     unsafe {
-        let primary = MonitorFromPoint(POINT { x: 0, y: 0 }, MONITOR_DEFAULTTOPRIMARY);
-        if MonitorFromWindow(h, MONITOR_DEFAULTTOPRIMARY) != primary {
+        if !GetMonitorInfoW(primary_monitor(), &mut info).as_bool() || GetWindowRect(front, &mut rect).is_err() {
+            return true;
+        }
+        GetWindowThreadProcessId(front, Some(&mut ours));
+        GetWindowThreadProcessId(last, Some(&mut theirs));
+        let middle = (info.rcMonitor.left + info.rcMonitor.right) / 2;
+        let there = rect.left <= middle && rect.right > middle && rect.top <= info.rcMonitor.top + 34 && rect.bottom > info.rcMonitor.top;
+        there && (ours != theirs || IsZoomed(front).as_bool())
+    }
+}
+
+fn primary_monitor() -> windows::Win32::Graphics::Gdi::HMONITOR {
+    use windows::Win32::Graphics::Gdi::{MONITOR_DEFAULTTOPRIMARY, MonitorFromPoint};
+    unsafe { MonitorFromPoint(windows::Win32::Foundation::POINT { x: 0, y: 0 }, MONITOR_DEFAULTTOPRIMARY) }
+}
+
+fn on_primary_monitor(h: HWND) -> bool {
+    use windows::Win32::Graphics::Gdi::{MONITOR_DEFAULTTOPRIMARY, MonitorFromWindow};
+    unsafe { MonitorFromWindow(h, MONITOR_DEFAULTTOPRIMARY) == primary_monitor() }
+}
+
+fn fills_primary_monitor(h: HWND) -> bool {
+    use windows::Win32::Foundation::RECT;
+    use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITORINFO};
+    use windows::Win32::UI::WindowsAndMessaging::{GWL_STYLE, GetClassNameW, GetWindowLongPtrW, GetWindowRect, IsIconic, IsWindowVisible, IsZoomed};
+    unsafe {
+        if h.0.is_null() || !IsWindowVisible(h).as_bool() || IsIconic(h).as_bool() || !on_primary_monitor(h) {
+            return false;
+        }
+        if just_maximized(IsZoomed(h).as_bool(), GetWindowLongPtrW(h, GWL_STYLE) as u32) {
+            return false;
+        }
+        let mut class = [0u16; 32];
+        let n = GetClassNameW(h, &mut class) as usize;
+        // The desktop and the taskbar are as big as the screen but are never "fullscreen apps".
+        if matches!(String::from_utf16_lossy(&class[..n]).as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd") {
             return false;
         }
         let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
         let mut rect = RECT::default();
-        GetMonitorInfoW(primary, &mut info).as_bool() && GetWindowRect(h, &mut rect).is_ok() && covers(rect, info.rcMonitor)
+        GetMonitorInfoW(primary_monitor(), &mut info).as_bool() && GetWindowRect(h, &mut rect).is_ok() && covers(rect, info.rcMonitor)
     }
 }
 
+/// An ordinary maximized window, which can also cover the monitor (auto-hide taskbar). A browser that
+/// was maximized before its video went fullscreen still says it's maximized, but its frame is gone.
+fn just_maximized(zoomed: bool, style: u32) -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::{WS_CAPTION, WS_THICKFRAME};
+    zoomed && (style & WS_CAPTION.0 == WS_CAPTION.0 || style & WS_THICKFRAME.0 != 0)
+}
+
+/// Within 2 px: browsers make their fullscreen window a pixel shorter while it isn't the active one.
 fn covers(w: windows::Win32::Foundation::RECT, m: windows::Win32::Foundation::RECT) -> bool {
-    w.left <= m.left && w.top <= m.top && w.right >= m.right && w.bottom >= m.bottom
+    w.left <= m.left + 2 && w.top <= m.top + 2 && w.right >= m.right - 2 && w.bottom >= m.bottom - 2
 }
 
 #[derive(Clone, Copy, PartialEq, serde::Serialize)]
@@ -392,10 +450,21 @@ mod tests {
     }
 
     #[test]
+    fn a_fullscreen_video_in_a_maximized_browser_isnt_just_maximized() {
+        const CAPTION: u32 = 0x00C0_0000;
+        const THICKFRAME: u32 = 0x0004_0000;
+        assert!(just_maximized(true, CAPTION | THICKFRAME), "maximized browser");
+        assert!(just_maximized(true, THICKFRAME), "maximized, with a title bar of its own");
+        assert!(!just_maximized(true, 0), "its video fullscreen");
+        assert!(!just_maximized(false, 0), "borderless game");
+    }
+
+    #[test]
     fn only_a_window_filling_the_monitor_counts_as_fullscreen() {
         let r = |left, top, right, bottom| RECT { left, top, right, bottom };
         let monitor = r(0, 0, 1920, 1080);
         assert!(covers(r(0, 0, 1920, 1080), monitor), "borderless fullscreen");
+        assert!(covers(r(0, 0, 1920, 1079), monitor), "a browser's, behind another window");
         assert!(covers(r(-1, -1, 1921, 1081), monitor), "a pixel past the edges");
         assert!(!covers(r(-8, -8, 1928, 1040), monitor), "maximized above the taskbar");
         assert!(!covers(r(100, 100, 900, 700), monitor), "a normal window");

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Fixed:** the notch stayed on top of full-screen videos when the browser had been maximized before. It now hides for full-screen videos, games and presentations, stays hidden while you use another monitor or a small window on top, and comes back when full screen ends (unless you chose **Hide the notch**).
+
 ## 1.0.0
 
 The first full release of linnotch. The biggest change if you come from the beta: **the island opens with a click now, not by hovering.** Touch the middle of the screen's top edge and click the small bend that grows there.
