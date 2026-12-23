@@ -47,7 +47,8 @@ export function useUpdater(idle: () => boolean, onUpdated: (version: string) => 
       const update = await invoke<Update | null>("update_check");
       setStatus((s) => (s.kind === "downloading" || s.kind === "installing" ? s : update ? { kind: "available", update } : { kind: "latest" }));
     } catch (e) {
-      setStatus({ kind: "error", message: String(e) });
+      // A failed check says nothing about an install already under way.
+      setStatus((s) => (s.kind === "downloading" || s.kind === "installing" ? s : { kind: "error", message: String(e) }));
     }
   }, []);
 

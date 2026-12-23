@@ -74,8 +74,9 @@ function ShotButton({ icon, tip, onClick }: { icon: IconName; tip: string; onCli
 }
 
 const copyShot = (s: Shot) => invoke("screenshot_copy", { path: s.path });
-const openShot = (s: Shot) => invoke("screenshot_open", { path: s.path });
-const revealShot = (s: Shot) => invoke("reveal", { path: s.path });
+// The file may be gone by the time it's clicked; there's nothing to open then.
+const openShot = (s: Shot) => invoke("screenshot_open", { path: s.path }).catch(() => {});
+const revealShot = (s: Shot) => invoke("reveal", { path: s.path }).catch(() => {});
 
 function Thumb({ shot, now }: { shot: Shot; now: number }) {
   const [copied, setCopied] = useState(false);
@@ -92,7 +93,7 @@ function Thumb({ shot, now }: { shot: Shot; now: number }) {
             onClick={() => copyShot(shot).then(() => {
               setCopied(true);
               setTimeout(() => setCopied(false), 1400);
-            })} />
+            }).catch(() => {})} />
           <ShotButton icon="external" tip="Open" onClick={() => openShot(shot)} />
           <ShotButton icon="folder" tip="Show in folder" onClick={() => revealShot(shot)} />
         </span>
@@ -164,7 +165,7 @@ export function ShotCard({ shot }: { shot: Shot }) {
           <div className="truncate text-[12.5px] font-medium">{fileName(shot.path)}</div>
           <div className="text-[11px] text-white/40">Drag the picture into any app</div>
         </div>
-        <button onClick={() => copyShot(shot).then(() => setCopied(true))}
+        <button onClick={() => copyShot(shot).then(() => setCopied(true)).catch(() => {})}
           className="flex h-8 items-center gap-1.5 rounded-full bg-white px-3.5 text-[12.5px] font-semibold text-black hover:brightness-90">
           <Icon name={copied ? "check" : "copy"} size={14} />{copied ? "Copied" : "Copy"}
         </button>

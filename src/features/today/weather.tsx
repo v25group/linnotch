@@ -59,13 +59,15 @@ async function fetchForecast(place: Place): Promise<Forecast> {
   const j = await getJson(`https://api.open-meteo.com/v1/forecast?${q}`);
   // Times come in the place's own time zone, without an offset; this PC is in the same place.
   const t = (s: string) => new Date(s).getTime();
+  // A date alone would be read as midnight in London, which is still the day before in America.
+  const dayOf = (s: string) => t(`${s}T00:00`);
   return {
     at: Date.now(), city: place.city,
     temp: Math.round(j.current.temperature_2m), code: j.current.weather_code, day: j.current.is_day === 1,
     high: Math.round(j.daily.temperature_2m_max[0]), low: Math.round(j.daily.temperature_2m_min[0]),
     sunrise: j.daily.sunrise.map(t), sunset: j.daily.sunset.map(t),
     days: j.daily.time.map((d: string, i: number) => ({
-      date: t(d), code: j.daily.weather_code[i], high: Math.round(j.daily.temperature_2m_max[i]), low: Math.round(j.daily.temperature_2m_min[i]),
+      date: dayOf(d), code: j.daily.weather_code[i], high: Math.round(j.daily.temperature_2m_max[i]), low: Math.round(j.daily.temperature_2m_min[i]),
     })),
   };
 }

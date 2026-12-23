@@ -31,12 +31,15 @@ async function api<T>(path: string): Promise<T> {
 }
 
 /** Tells the directory a station was played, which keeps its popularity ranking honest. */
-const countClick = (uuid: string) => api(`/json/url/${uuid}`).catch(() => {});
+const countClick = (uuid: string) => api(`/json/url/${encodeURIComponent(uuid)}`).catch(() => {});
+
+/** Anyone can add a station to the directory, so only web addresses are used from it. */
+const isWeb = (url?: string | null) => /^https?:\/\//i.test(url ?? "");
 
 const titleCase = (s: string) => s.replace(/\b\w/g, (c) => c.toUpperCase());
 
 export function toTrack(s: Station): Track {
-  const tags = s.tags.split(",").map((t) => t.trim()).filter(Boolean).slice(0, 2).map(titleCase);
+  const tags = (s.tags ?? "").split(",").map((t) => t.trim()).filter(Boolean).slice(0, 2).map(titleCase);
   return {
     path: s.stationuuid,
     url: s.url_resolved,
@@ -45,7 +48,7 @@ export function toTrack(s: Station): Track {
     album: [s.codec, s.bitrate ? `${s.bitrate} kbps` : ""].filter(Boolean).join(" · "),
     duration: 0,
     live: true,
-    art: s.favicon || undefined,
+    art: isWeb(s.favicon) ? s.favicon : undefined,
   };
 }
 
@@ -53,16 +56,25 @@ export function toTrack(s: Station): Track {
     `seen` carries names across pages so a station listed again on a later page is dropped too. */
 export function playable(stations: Station[], seen = new Set<string>()) {
   return stations.filter((s) => {
-    const key = s.name.trim().toLowerCase();
-    if (s.hls || !s.url_resolved || seen.has(key)) return false;
+    const key = s.name?.trim().toLowerCase();
+    if (!key || s.hls || !isWeb(s.url_resolved) || seen.has(key)) return false;
     seen.add(key);
     return true;
   });
 }
 
-// The user's country from the system language ("en-IN" -> "IN"), for "Near you".
-const REGION = (navigator.language.split("-")[1] ?? "").toUpperCase();
-const REGION_NAME = REGION ? new Intl.DisplayNames([navigator.language], { type: "region" }).of(REGION) : undefined;
+// The user's country from the system language ("en-IN" -> "IN", "zh-Hans-CN" -> "CN"), for "Near you".
+// Only two-letter ones: the directory doesn't know areas like "es-419" (Latin America).
+function systemRegion() {
+  try {
+    const code = new Intl.Locale(navigator.language).region ?? "";
+    if (/^[A-Z]{2}$/.test(code)) return { code, name: new Intl.DisplayNames([navigator.language], { type: "region" }).of(code) };
+  } catch {
+    // an unusual language tag: no "Near you" then
+  }
+  return { code: "", name: undefined };
+}
+const { code: REGION, name: REGION_NAME } = systemRegion();
 
 /** A chip above the list. `params` narrow the directory search; Favorites has none (it's local). */
 type Filter = { id: string; label: string; params?: Record<string, string> };
@@ -80,7 +92,8 @@ type Page = { url: string; list: Track[]; offset: number; done: boolean; seen: S
 
 function loadFavorites(): Track[] {
   try {
-    return JSON.parse(load(FAVORITES_KEY) ?? "[]");
+    const saved = JSON.parse(load(FAVORITES_KEY) ?? "[]");
+    return Array.isArray(saved) ? saved : [];
   } catch {
     return [];
   }

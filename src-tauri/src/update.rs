@@ -63,7 +63,19 @@ fn newer(candidate: &str, current: &str) -> bool {
 }
 
 fn agent() -> ureq::Agent {
-    ureq::Agent::config_builder().timeout_global(Some(std::time::Duration::from_secs(30))).build().new_agent()
+    ureq::Agent::config_builder().https_only(true).timeout_global(Some(std::time::Duration::from_secs(30))).build().new_agent()
+}
+
+/// For the installer itself: as long as it takes on a slow connection, but not if it stops moving.
+fn download_agent() -> ureq::Agent {
+    use std::time::Duration;
+    ureq::Agent::config_builder()
+        .https_only(true)
+        .timeout_connect(Some(Duration::from_secs(15)))
+        .timeout_recv_response(Some(Duration::from_secs(30)))
+        .timeout_per_read(Some(Duration::from_secs(30)))
+        .build()
+        .new_agent()
 }
 
 /// The newest release that's newer than this build, if any. Pre-releases count only while this
@@ -81,7 +93,7 @@ fn latest() -> Result<Option<Update>, String> {
         .read_to_string()
         .map_err(|e| e.to_string())?;
     let releases: serde_json::Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
-      let best = releases.as_array().into_iter().flatten().filter_map(|r| {
+    let best = releases.as_array().into_iter().flatten().filter_map(|r| {
         if r["draft"].as_bool() != Some(false) || (r["prerelease"].as_bool() == Some(true) && !on_pre) {
             return None;
         }
@@ -134,8 +146,8 @@ pub async fn update_install(window: WebviewWindow) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         let update = latest()?.ok_or("linnotch is already up to date.")?;
         let sig = agent().get(&update.sig).call().map_err(|e| e.to_string())?.body_mut().read_to_string().map_err(|e| e.to_string())?;
-        let mut body = agent().get(&update.setup).call().map_err(|e| e.to_string())?.into_body().into_reader().take(MAX_SETUP + 1);
-        let mut data = Vec::with_capacity(update.size as usize);
+        let mut body = download_agent().get(&update.setup).call().map_err(|e| e.to_string())?.into_body().into_reader().take(MAX_SETUP + 1);
+        let mut data = Vec::with_capacity(update.size.min(MAX_SETUP) as usize);
         let mut chunk = [0u8; 64 * 1024];
         let mut last = 0.0;
         loop {

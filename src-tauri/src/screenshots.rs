@@ -74,6 +74,10 @@ pub fn screenshots(app: AppHandle) -> Vec<Shot> {
 pub async fn screenshot_copy(app: AppHandle, path: String) -> Result<(), String> {
     let path = checked(&app, &path)?;
     tauri::async_runtime::spawn_blocking(move || {
+        // Only PNGs are decoded here; a JPEG is copied as a file, which apps paste as the picture.
+        if !path.extension().is_some_and(|e| e.eq_ignore_ascii_case("png")) {
+            return arboard::Clipboard::new().and_then(|mut cb| cb.set().file_list(&[&path])).map_err(|e| e.to_string());
+        }
         let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
         let (w, h, rgba) = crate::clipboard::decode_png(&bytes)?;
         crate::clipboard::set_image(w, h, rgba)

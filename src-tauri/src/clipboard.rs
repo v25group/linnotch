@@ -130,13 +130,16 @@ fn remember(text: Option<String>, image: Option<(usize, usize, Vec<u8>)>) -> boo
         (None, Some((_, _, rgba))) => hash(rgba.as_slice()),
         _ => return false,
     };
-    let mut history = HISTORY.lock().unwrap();
-    if let Some(i) = history.iter().position(|e| e.hash == key) {
-        let mut entry = history.remove(i);
-        entry.clip.at = now_ms();
-        history.insert(0, entry);
-        return true;
+    {
+        let mut history = HISTORY.lock().unwrap();
+        if let Some(i) = history.iter().position(|e| e.hash == key) {
+            let mut entry = history.remove(i);
+            entry.clip.at = now_ms();
+            history.insert(0, entry);
+            return true;
+        }
     }
+    // Encoding a big screenshot takes a while; the history isn't locked meanwhile, so the UI can read it.
     let (clip_image, png, (width, height)) = match image {
         Some((w, h, rgba)) => {
             let (tw, th, thumb) = shrink(w, h, &rgba, THUMB);
@@ -146,6 +149,7 @@ fn remember(text: Option<String>, image: Option<(usize, usize, Vec<u8>)>) -> boo
     };
     let secret = text.as_deref().and_then(secret_kind);
     let clip = Clip { id: NEXT_ID.fetch_add(1, Ordering::Relaxed), text, image: clip_image, width, height, at: now_ms(), secret };
+    let mut history = HISTORY.lock().unwrap();
     history.insert(0, Entry { clip, png, hash: key });
     // Drop the oldest images first (they're the heavy ones), then anything past the limit.
     while history.iter().filter(|e| e.png.is_some()).count() > MAX_IMAGES {
@@ -209,6 +213,10 @@ pub fn spawn(window: WebviewWindow) {
                 continue;
             }
             let (text, image) = read_clipboard();
+            // Copied over while we read: this could be a private copy that wasn't checked. Look again.
+            if platform::clipboard_sequence() != now {
+                continue;
+            }
             if remember(text, image) {
                 let _ = window.emit("clipboard", list());
             }
@@ -227,7 +235,7 @@ pub(crate) fn decode_png(bytes: &[u8]) -> Result<(usize, usize, Vec<u8>), String
     let mut decoder = png::Decoder::new(std::io::Cursor::new(bytes));
     decoder.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
     let mut reader = decoder.read_info().map_err(|e| e.to_string())?;
-    let mut buf = vec![0; reader.output_buffer_size()];
+    let mut buf = vec![0; reader.output_buffer_size().ok_or("that image is too big")?];
     let info = reader.next_frame(&mut buf).map_err(|e| e.to_string())?;
     let px = &buf[..info.buffer_size()];
     let rgba = match info.color_type {
@@ -246,9 +254,21 @@ pub(crate) fn set_image(width: usize, height: usize, rgba: Vec<u8>) -> Result<()
         .map_err(|e| e.to_string())
 }
 
+/// Puts text on the clipboard. `private` marks it the way password managers do, so neither this
+/// history, Windows' own (Win+V) nor its cloud sync keeps it.
+fn set_text(text: String, private: bool) -> Result<(), String> {
+    use arboard::SetExtWindows;
+    let mut cb = arboard::Clipboard::new().map_err(|e| e.to_string())?;
+    let set = if private { cb.set().exclude_from_monitoring() } else { cb.set() };
+    set.text(text).map_err(|e| e.to_string())
+}
+
 fn copy(id: u64) -> Result<(), String> {
     match find(id)? {
-        (Some(text), _) => arboard::Clipboard::new().and_then(|mut cb| cb.set_text(text)).map_err(|e| e.to_string()),
+        (Some(text), _) => {
+            let private = secret_kind(&text).is_some();
+            set_text(text, private)
+        }
         (None, Some(png)) => {
             let (w, h, rgba) = decode_png(&png)?;
             set_image(w, h, rgba)
@@ -278,12 +298,11 @@ pub async fn clipboard_paste(id: u64) -> Result<(), String> {
     .map_err(|e| e.to_string())?
 }
 
-/// Copies text the UI made (a decoded token, pretty JSON...); it joins the history like any copy.
+/// Copies text the UI made (a decoded token, pretty JSON...); it joins the history like any copy,
+/// unless it's `private` (a generated password).
 #[tauri::command]
-pub async fn clipboard_write(text: String) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || arboard::Clipboard::new().and_then(|mut c| c.set_text(text)).map_err(|e| e.to_string()))
-        .await
-        .map_err(|e| e.to_string())?
+pub async fn clipboard_write(text: String, private: Option<bool>) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || set_text(text, private.unwrap_or(false))).await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]

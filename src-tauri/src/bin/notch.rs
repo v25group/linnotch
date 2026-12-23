@@ -18,7 +18,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 const USAGE: &str = "usage: notch <command...>   run a command and see it on the island\n       notch hook           (for Claude Code hooks)";
 
 fn main() {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let args: Vec<String> = std::env::args_os().skip(1).map(|a| a.to_string_lossy().into_owned()).collect();
     match args.first().map(String::as_str) {
         None | Some("-h" | "--help") => {
             eprintln!("{USAGE}");
@@ -34,7 +34,7 @@ fn main() {
 fn endpoint() -> Option<(u16, String)> {
     let file = std::path::PathBuf::from(std::env::var_os("APPDATA")?).join("linnotch").join("endpoint.json");
     let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(file).ok()?).ok()?;
-    Some((v["port"].as_u64()? as u16, v["token"].as_str()?.to_string()))
+    Some((u16::try_from(v["port"].as_u64()?).ok()?, v["token"].as_str()?.to_string()))
 }
 
 /// POSTs to the island and returns the reply's body (None if the island isn't there).
@@ -140,6 +140,16 @@ fn rest_of_command_line(line: &str) -> &str {
         line.find(char::is_whitespace).unwrap_or(line.len())
     };
     line[end..].trim_start()
+}
+
+/// `line` as cmd's /C needs it. When it starts with a quote cmd may drop the first and the last one
+/// (`"C:\My Tools\x.exe" "a b"` became `C:\My Tools\x.exe" "a b`); an extra pair around the whole
+/// line is what it drops instead. A line that is one quoted command (`"npm test && npm run build"`)
+/// relies on cmd dropping its quotes, so that stays as it is.
+fn for_cmd(line: &str) -> String {
+    let program = line.strip_prefix('"').and_then(|l| l.split('"').next());
+    let needs = program.is_some_and(|p| line.matches('"').count() > 2 || std::path::Path::new(p).is_file());
+    if needs { format!("\"{line}\"") } else { line.to_string() }
 }
 
 /// Text without terminal colour codes, and only what's left after the last carriage return
@@ -271,7 +281,7 @@ fn run(args: &[String]) -> i32 {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
-        cmd.arg("/C").raw_arg(&line);
+        cmd.arg("/C").raw_arg(for_cmd(&line));
     }
     #[cfg(not(windows))]
     cmd.args(["-c", &line]);
@@ -323,12 +333,22 @@ fn report(args: &[String]) {
     }));
 }
 
-/// What a tool call wants to do, in one line: the command, the file, the address.
+/// What a tool call wants to do: the command, the file, the address. Only for Claude Code's own
+/// tools, where that one field says it; any other tool (MCP servers) shows everything it was given,
+/// so nothing it would do is left out of what you allow.
 fn describe(tool: &str, input: &serde_json::Value) -> String {
-    let field = ["command", "file_path", "notebook_path", "url", "query", "pattern", "path"].iter().find_map(|k| input[*k].as_str());
-    match field {
+    let field = match tool {
+        "Bash" | "PowerShell" => "command",
+        "Read" | "Write" | "Edit" | "MultiEdit" => "file_path",
+        "NotebookEdit" => "notebook_path",
+        "WebFetch" => "url",
+        "WebSearch" => "query",
+        _ => "",
+    };
+    match input[field].as_str() {
+        Some(text) if input["dangerouslyDisableSandbox"].as_bool() == Some(true) => format!("{tool} (outside the sandbox): {text}"),
         Some(text) => format!("{tool}: {text}"),
-        None => format!("{tool}: {}", input),
+        None => format!("{tool}: {input}"),
     }
 }
 
@@ -380,6 +400,27 @@ mod tests {
         assert_eq!(rest_of_command_line(r#""C:\a b\notch.exe" npm run "build all""#), r#"npm run "build all""#);
         assert_eq!(rest_of_command_line("notch  cargo test -- --nocapture"), "cargo test -- --nocapture");
         assert_eq!(rest_of_command_line("notch"), "");
+    }
+
+    #[test]
+    fn quotes_survive_cmd() {
+        assert_eq!(for_cmd(r#"npm run "build all""#), r#"npm run "build all""#);
+        assert_eq!(for_cmd(r#""npm test && npm run build""#), r#""npm test && npm run build""#, "one quoted command line");
+        assert_eq!(for_cmd(r#""C:\a b\x.exe" "c d""#), r#"""C:\a b\x.exe" "c d"""#);
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            let line = r#""C:\Windows\System32\cmd.exe" /C echo "a b""#;
+            let out = Command::new("cmd.exe").arg("/C").raw_arg(for_cmd(line)).output().unwrap();
+            assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), r#""a b""#);
+        }
+    }
+
+    #[test]
+    fn a_question_leaves_nothing_out() {
+        assert_eq!(describe("Bash", &serde_json::json!({ "command": "npm i", "description": "x" })), "Bash: npm i");
+        let mcp = describe("mcp__db__run", &serde_json::json!({ "path": "notes.txt", "sql": "DROP TABLE users" }));
+        assert!(mcp.contains("DROP TABLE users"), "{mcp}");
     }
 
     #[test]

@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- **Allow / Deny is safer.** The island shows the whole command Claude Code wants to run, not just the start of it, with hidden characters spelled out. Commands too long to show go to the terminal. A late click can no longer answer the next question by accident, and tools from MCP servers show everything they were given.
+- **Your files are left alone when they can't be read.** Setting up the `notch` command could replace your PATH, and turning on "Watch long commands" or connecting Claude Code could overwrite a profile or settings file, if reading it failed first. Hooks of your own that share an entry with linnotch's now survive too.
+- **Notes:** what you type while a note is being saved is no longer lost, a deleted note stays deleted, and a note's text can't end up in another one. Text files that aren't UTF-8 are refused instead of being garbled by the first save.
+- **Clipboard:** passwords and secrets made in Developer → Tools, and secrets copied back from the history, stay out of the clipboard history, Windows' own (Win+V) included.
+- **Security:** a folder's name can no longer run a command when it's opened in Windows Terminal, a radio station can't use up memory with a bogus header, updates download over HTTPS only, the local developer endpoint's token is stronger, and the page has only the permissions it uses.
+- **Fixed:** Radio could keep the island from starting with some system languages, the forecast showed the wrong weekdays in the Americas, one unreadable notification hid all the others, a music folder that links to itself never finished scanning, large updates could time out, and the island stayed off-centre after a change of screen or scaling.
+- An automatic update now waits for a running file conversion.
+- `notch "C:\path with spaces\tool.exe" "an argument"` works.
+- Every package is up to date (Tauri 2.13, React 19.3, TypeScript 7, Vite 8.4).
+
 ## 0.1.0-beta.1
 
 linnotch moves from alpha to beta: everyday use is solid, and the island grows into a small home for your day.

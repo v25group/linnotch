@@ -26,16 +26,26 @@ fn stream_title(meta: &[u8]) -> Option<String> {
     (!title.is_empty() && title != "-").then(|| title.to_string())
 }
 
+/// Bytes of audio between two titles. Stations are listed by anyone, so the number they send isn't
+/// trusted: a huge one would make us allocate that much memory and crash.
+fn title_gap(header: &str) -> Option<usize> {
+    header.trim().parse().ok().filter(|n| (1..=1024 * 1024).contains(n))
+}
+
 /// Reads titles from `url` until the stream ends, it has none, or `keep_going` says stop.
 // shortcut: a second connection downloads the audio again just to read titles (~128 kbps), proxy the stream through Rust if that bandwidth matters
 fn read_titles(url: &str, mut on_title: impl FnMut(String), keep_going: impl Fn() -> bool) -> Result<(), String> {
-    let agent = ureq::Agent::config_builder().timeout_connect(Some(Duration::from_secs(8))).build().new_agent();
+    let agent = ureq::Agent::config_builder().timeout_connect(Some(Duration::from_secs(8)))
+        // A frozen station must not keep this thread waiting forever.
+        .timeout_recv_response(Some(Duration::from_secs(15)))
+        .timeout_per_read(Some(Duration::from_secs(30)))
+        .build().new_agent();
     let res = agent.get(url).header("Icy-MetaData", "1").call().map_err(|e| e.to_string())?;
     let every: usize = res
         .headers()
         .get("icy-metaint")
         .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.trim().parse().ok())
+        .and_then(title_gap)
         .ok_or("station sends no song titles")?;
     let mut body = res.into_body().into_reader();
     let (mut audio, mut last) = (vec![0u8; every], String::new());
@@ -80,6 +90,14 @@ pub fn radio_stop() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_station_cannot_make_us_allocate_anything_it_likes() {
+        assert_eq!(title_gap(" 16000 "), Some(16000));
+        for bad in ["0", "-1", "99999999999999", "4294967296", "x"] {
+            assert_eq!(title_gap(bad), None, "{bad}");
+        }
+    }
 
     #[test]
     fn parses_stream_titles() {

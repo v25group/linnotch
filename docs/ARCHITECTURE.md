@@ -25,8 +25,8 @@ linnotch/
 │       ├── downloads/        "Download finished" pop-up
 │       ├── files/            Drag a file in: Open with / Convert
 │       ├── developer/        Developer tab: tasks, Claude Code, ports, GitHub, tools
-│       ├── about/            About tab: version, updates, shortcuts
-│       └── shortcuts/        Keyboard shortcuts list (shown in About)
+│       ├── pins/             Bookshelf: pinned apps, folders and files
+│       └── settings/         Settings tab: version, updates, look, shortcuts, which tabs show
 ├── src-tauri/                The Rust side
 │   ├── src/lib.rs            Startup, the window watch loop, global shortcuts, tray, commands list
 │   ├── src/platform.rs       Every Win32 window trick (click-through, always on top, foreground…)
@@ -41,9 +41,12 @@ linnotch/
 │   ├── src/downloads.rs      Finished downloads
 │   ├── src/toggles.rs        Wi-Fi, Bluetooth, dark mode, mic mute
 │   ├── src/notes.rs          Notes files
+│   ├── src/focus.rs          Focus sessions: keeps other apps out of the way
+│   ├── src/pins.rs           Bookshelf pins
 │   ├── src/dev.rs            Developer tab: local endpoint, ports, Docker, GitHub, setup and cleanup
 │   ├── src/update.rs         Signed updates from GitHub releases
 │   ├── src/bin/notch.rs      The `notch` command (a separate small console program)
+│   ├── src/bin/notch-hook.rs The same without a window, for Claude Code's hooks
 │   ├── capabilities/         What the page may call (Tauri permissions)
 │   └── tauri.conf.json       Window, bundle and app settings
 ├── scripts/                  Self-checks for the pure TypeScript parts (`npm test`)
@@ -71,3 +74,5 @@ npm test                              # TypeScript, the parser self-checks and t
 8. **`ELECTRON_RUN_AS_NODE` and `VSCODE_*` are removed from the environment at startup.** When it's started from VS Code, the island would otherwise pass them on, and every Electron app it opens (VS Code, Cursor…) starts as plain Node and exits at once.
 9. **Always-on-top is re-asserted** on every foreground change and once a second (not during fullscreen apps). `alwaysOnTop` alone lets newly opened apps end up above the island.
 10. **Only one linnotch runs at a time** (the named mutex `Local\linnotch.island`). A dev build and an installed copy can't run together; quit one from the tray first.
+11. **An unreadable file isn't an empty one.** Before changing something of the user's (PATH, shell profiles, Claude's settings, notes), read it with an error for anything but "not found", and write with `platform::write_atomic`. Otherwise one failed read wipes it.
+12. **Never shorten what Allow / Deny shows.** A question is shown whole or handed to the terminal, and every answer carries the number of the question it's for.

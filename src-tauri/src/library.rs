@@ -4,6 +4,7 @@
 use base64::Engine;
 use lofty::prelude::*;
 use serde::Serialize;
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager};
 
@@ -28,6 +29,15 @@ fn playable(path: &Path) -> bool {
 
 /// Every playable file under `dir`, depth-first, skipping hidden folders.
 fn collect(dir: &Path, out: &mut Vec<PathBuf>) {
+    collect_into(dir, out, &mut HashSet::new());
+}
+
+/// `seen` holds the real folders already visited: a junction or link pointing back up would
+/// otherwise be followed round and round.
+fn collect_into(dir: &Path, out: &mut Vec<PathBuf>, seen: &mut HashSet<PathBuf>) {
+    if !dir.canonicalize().is_ok_and(|real| seen.insert(real)) {
+        return;
+    }
     let Ok(entries) = std::fs::read_dir(dir) else { return };
     let mut entries: Vec<_> = entries.flatten().map(|e| e.path()).collect();
     entries.sort();
@@ -37,7 +47,7 @@ fn collect(dir: &Path, out: &mut Vec<PathBuf>) {
         }
         let hidden = path.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with('.'));
         if path.is_dir() && !hidden {
-            collect(&path, out);
+            collect_into(&path, out, seen);
         } else if playable(&path) {
             out.push(path);
         }
@@ -108,6 +118,9 @@ pub async fn read_tracks(app: AppHandle, paths: Vec<String>) -> Result<Vec<Track
 pub async fn track_art(path: String) -> Option<String> {
     tauri::async_runtime::spawn_blocking(move || {
         let path = PathBuf::from(path);
+        if !playable(&path) {
+            return None;
+        }
         let encode = |mime: &str, bytes: &[u8]| format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes));
         if let Some(pic) = open(&path).and_then(|f| {
             f.tags().iter().flat_map(|t| t.pictures()).next().cloned()
@@ -131,7 +144,27 @@ mod tests {
     use std::process::Command;
 
     #[test]
+    fn a_folder_linked_into_itself_is_scanned_once() {
+        let dir = std::env::temp_dir().join(format!("island-loop-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("album")).unwrap();
+        std::fs::write(dir.join("album").join("a.mp3"), "x").unwrap();
+        // A junction, unlike a symlink, needs no special rights.
+        let made = Command::new("cmd").args(["/C", "mklink", "/J"]).arg(dir.join("album").join("up")).arg(&dir).output().unwrap();
+        assert!(made.status.success(), "couldn't make the junction");
+        let mut found = vec![];
+        collect(&dir, &mut found);
+        std::fs::remove_dir(dir.join("album").join("up")).unwrap(); // the junction only, not what it points to
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(found.len(), 1);
+    }
+
+    #[test]
     fn scans_tags_and_cover_and_skips_what_it_cannot_play() {
+        if Command::new("ffmpeg").arg("-version").output().is_err() {
+            eprintln!("skipped: ffmpeg not on PATH"); // it makes the songs this test reads
+            return;
+        }
         let dir = std::env::temp_dir().join(format!("island-library-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("album")).unwrap();

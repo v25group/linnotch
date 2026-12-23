@@ -106,7 +106,7 @@ fn reveal(path: String) -> Result<(), String> {
     if !PathBuf::from(&path).exists() {
         return Err(format!("not found: {path}"));
     }
-    platform::explorer(format!("/select,{path}"))
+    platform::reveal(&path)
 }
 
 /// Is `(x, y)` (logical px, relative to a window `window_w` wide) inside the pill?
@@ -115,16 +115,36 @@ fn in_pill((x, y): (f64, f64), pill: Pill, window_w: f64) -> bool {
     (left..=left + pill.width).contains(&x) && (0.0..=pill.height).contains(&y)
 }
 
+/// Top centre of the primary monitor for a window `window_w` logical px wide, and that monitor's scale.
+fn placement(window: &WebviewWindow, window_w: f64) -> Option<(PhysicalPosition<i32>, f64)> {
+    let m = window.primary_monitor().ok()??;
+    let width = (window_w * m.scale_factor()).round() as i32;
+    Some((PhysicalPosition::new(m.position().x + (m.size().width as i32 - width) / 2, m.position().y), m.scale_factor()))
+}
+
 /// The window gets no mouse events while click-through, so poll the cursor and tell the UI.
-/// `origin` and `scale` are where we placed the window; `outer_position()` isn't used because
+/// `origin` and `scale` are where we placed the window (followed when the screen changes); `outer_position()` isn't used because
 /// it jumps by the hidden frame size whenever click-through toggles.
-fn watch(window: WebviewWindow, hwnd: isize, origin: PhysicalPosition<i32>, scale: f64, window_w: f64, pill: PillState) {
+fn watch(window: WebviewWindow, hwnd: isize, mut origin: PhysicalPosition<i32>, mut scale: f64, window_w: f64, pill: PillState) {
+    let mut moves = 0;
     let (mut hovered, mut hidden, mut click_through) = (false, false, false);
     let mut battery = None;
     let (mut was_over, mut was_shift, mut was_ctrl, mut foreground) = (false, false, false, 0);
     let (mut looked, mut was_down) = ((0i32, 0i32), false);
     let (mut last_cursor, mut keyed_at, mut typing, mut away) = (None, None::<Instant>, false, false);
     for tick in 0u64.. {
+        // The screen changed (resolution, scaling, another primary monitor): move back to its centre.
+        // Twice, because Windows may shift the window itself while it switches to the new scaling.
+        if tick % 30 == 0 {
+            if let Some(now) = placement(&window, window_w).filter(|now| *now != (origin, scale)) {
+                (origin, scale) = now;
+                moves = 2;
+            }
+            if moves > 0 {
+                moves -= 1;
+                let _ = window.set_position(origin);
+            }
+        }
         let now_hidden = platform::fullscreen_app_running();
         let cursor = window
             .cursor_position()

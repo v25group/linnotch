@@ -32,10 +32,16 @@ export function NotesView({ open, onOpened }: { open: { path: string; nonce: num
   const [note, setNote] = useState<Note | null>(null);
   const [text, setText] = useState("");
   const [status, setStatus] = useState<"saved" | "saving" | "error">("saved");
+  const [problem, setProblem] = useState("");
   const [toast, setToast] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const dirty = useRef(false);
   const modified = useRef(0);
+  // Saves run one after another, so an older text never lands on top of a newer one.
+  const saving = useRef<Promise<boolean>>(Promise.resolve(true));
+  const writes = useRef(0);
+  // The latest request to show another note; answers to earlier ones are ignored.
+  const wanted = useRef(0);
   const area = useRef<HTMLTextAreaElement>(null);
   const chips = useRef<HTMLDivElement>(null);
   const opening = useRef(!!open);
@@ -59,21 +65,39 @@ export function NotesView({ open, onOpened }: { open: { path: string; nonce: num
   }, []);
 
   /** Writes what's typed now, if anything changed. Resolves once it's on disk. */
-  const flush = useCallback(async () => {
-    const { note, text } = state.current;
-    if (!note || !dirty.current) return true;
-    setStatus("saving");
-    try {
-      modified.current = await invoke<number>("note_write", { path: note.path, text });
+  const flush = useCallback(() => {
+    const write = async () => {
+      const { note, text } = state.current;
+      if (!note || !dirty.current) return true;
+      setStatus("saving");
+      // Cleared before writing: what's typed meanwhile marks it again and gets its own save.
       dirty.current = false;
-      setStatus("saved");
-      refreshList();
-      return true;
-    } catch {
-      setStatus("error");
-      return false;
-    }
+      writes.current++;
+      try {
+        modified.current = await invoke<number>("note_write", { path: note.path, text });
+        if (!dirty.current) setStatus("saved");
+        refreshList();
+        return true;
+      } catch (e) {
+        dirty.current = true;
+        setProblem(String(e));
+        setStatus("error");
+        return false;
+      }
+    };
+    return (saving.current = saving.current.then(write));
   }, [refreshList]);
+
+  /** Saves this note, then shows the one `load` gets. What's typed while it loads is saved too. */
+  const change = useCallback(async (load: () => Promise<Note>) => {
+    const turn = ++wanted.current;
+    if (!(await flush())) throw "Couldn't save this note, so it stays open";
+    const next = await load();
+    if (turn !== wanted.current) return null;
+    if (!(await flush())) throw "Couldn't save this note, so it stays open";
+    show(next);
+    return next;
+  }, [flush, show]);
 
   const newNote = useCallback(async () => {
     const { note, text } = state.current;
@@ -81,41 +105,39 @@ export function NotesView({ open, onOpened }: { open: { path: string; nonce: num
       area.current?.focus();
       return say("This note is empty: just start typing");
     }
-    if (!(await flush())) return say("Couldn't save, so no new note yet");
-    const fresh = await invoke<Note>("note_new", { stamp: stamp() });
-    show(fresh);
-    refreshList();
-    say(note && text.trim() ? `Saved “${firstLine(text) || note.name}” · new note` : "New note");
-  }, [flush, show, refreshList, say]);
+    try {
+      if (!(await change(() => invoke<Note>("note_new", { stamp: stamp() })))) return;
+      refreshList();
+      say(note && text.trim() ? `Saved “${firstLine(text) || note.name}” · new note` : "New note");
+    } catch (e) {
+      say(String(e));
+    }
+  }, [change, refreshList, say]);
 
   const switchTo = useCallback(async (path: string) => {
     if (path === state.current.note?.path) return;
-    await flush();
-    invoke<Note>("note_read", { path }).then(show).catch(() => say("Couldn't open that note"));
-  }, [flush, show, say]);
+    await change(() => invoke<Note>("note_read", { path })).catch((e) => say(String(e)));
+  }, [change, say]);
 
   // First open: the newest note, or a fresh one.
   useEffect(() => {
     invoke<NoteInfo[]>("notes_list").then((found) => {
       setList(found);
       if (state.current.note || opening.current) return;
-      if (found.length) invoke<Note>("note_read", { path: found[0].path }).then(show).catch(() => {});
-      else invoke<Note>("note_new", { stamp: stamp() }).then(show).catch(() => setStatus("error"));
-    }).catch(() => setStatus("error"));
-  }, [show]);
+      if (found.length) invoke<Note>("note_read", { path: found[0].path }).then(show).catch((e) => say(String(e)));
+      else invoke<Note>("note_new", { stamp: stamp() }).then(show).catch((e) => say(String(e)));
+    }).catch((e) => say(String(e)));
+  }, [show, say]);
 
   // A text file dropped on the island.
   useEffect(() => {
     if (!open) return;
-    (async () => {
-      await flush();
-      invoke<Note>("note_import", { path: open.path }).then((n) => {
-        show(n);
-        say(`Opened ${fileName(n.path)}`);
-      }).catch((e) => say(String(e))).finally(onOpened);
-    })();
+    change(() => invoke<Note>("note_import", { path: open.path }))
+      .then((n) => n && say(`Opened ${fileName(n.path)}`))
+      .catch((e) => say(String(e)))
+      .finally(onOpened);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, flush, show, say]);
+  }, [open, change, say]);
 
   // Save half a second after the last key.
   useEffect(() => {
@@ -130,8 +152,11 @@ export function NotesView({ open, onOpened }: { open: { path: string; nonce: num
     const id = setInterval(() => {
       const n = state.current.note;
       if (!n || dirty.current) return;
+      const [seen, written] = [modified.current, writes.current];
       invoke<Note>("note_read", { path: n.path }).then((fresh) => {
-        if (fresh.modified === modified.current || dirty.current) return;
+        // Not if another note is open by now, or this one was typed in or saved while reading.
+        if (state.current.note?.path !== n.path || dirty.current || writes.current !== written) return;
+        if (modified.current !== seen || fresh.modified === seen) return;
         modified.current = fresh.modified;
         setText(fresh.text);
         say("Updated from Notepad");
@@ -151,12 +176,28 @@ export function NotesView({ open, onOpened }: { open: { path: string; nonce: num
 
   const remove = async () => {
     if (!note) return;
-    await invoke("note_delete", { path: note.path }).catch(() => {});
-    const rest = (await invoke<NoteInfo[]>("notes_list").catch(() => [])).filter((n) => n.path !== note.path);
-    setList(rest);
-    if (rest.length) invoke<Note>("note_read", { path: rest[0].path }).then(show);
-    else invoke<Note>("note_new", { stamp: stamp() }).then(show);
+    // A save still waiting would bring the file straight back.
+    const unsaved = dirty.current;
+    dirty.current = false;
+    await saving.current;
+    try {
+      await invoke("note_delete", { path: note.path });
+    } catch (e) {
+      dirty.current ||= unsaved;
+      return say(String(e));
+    }
+    dirty.current = false;
+    setNote(null);
+    setText("");
+    setConfirmDelete(false);
     say("Note deleted");
+    try {
+      const rest = (await invoke<NoteInfo[]>("notes_list")).filter((n) => n.path !== note.path);
+      setList(rest);
+      show(rest.length ? await invoke<Note>("note_read", { path: rest[0].path }) : await invoke<Note>("note_new", { stamp: stamp() }));
+    } catch (e) {
+      say(String(e));
+    }
   };
 
   const onKey = (e: React.KeyboardEvent) => {
@@ -182,12 +223,12 @@ export function NotesView({ open, onOpened }: { open: { path: string; nonce: num
         <div className="min-w-0 flex-1">
           <div className="truncate text-[13px] font-semibold">{note?.external ? fileName(note.path) : firstLine(text) || "New note"}</div>
           <div className="truncate text-[11px] text-white/40">
-            {status === "error" ? "Couldn't save" : status === "saving" ? "Saving…" : `Saved · ${words} word${words === 1 ? "" : "s"}`}
+            {status === "error" ? `Couldn't save: ${problem}` : status === "saving" ? "Saving…" : `Saved · ${words} word${words === 1 ? "" : "s"}`}
             {" · Ctrl+S save · Ctrl+N new"}
           </div>
         </div>
         <ToolButton onClick={newNote} tip="New note (Ctrl+N)"><Icon name="plus" size={13} />New</ToolButton>
-        {note && <ToolButton onClick={() => flush().then(() => invoke("note_open", { path: note.path }))} tip="Open in Notepad"><Icon name="external" size={12} /></ToolButton>}
+        {note && <ToolButton onClick={() => flush().then((ok) => ok ? invoke("note_open", { path: note.path }) : say("Couldn't save, so it wasn't opened")).catch((e) => say(String(e)))} tip="Open in Notepad"><Icon name="external" size={12} /></ToolButton>}
         {note && !note.external && (confirmDelete
           ? <ToolButton onClick={remove} tip="Delete this note" danger>Delete?</ToolButton>
           : <ToolButton onClick={() => setConfirmDelete(true)} tip="Delete this note"><Icon name="trash" size={13} /></ToolButton>)}

@@ -8,12 +8,13 @@ use std::ffi::c_void;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tauri::{Emitter, WebviewWindow};
 use windows::Win32::Foundation::{CloseHandle, FILETIME, HWND, LPARAM, WPARAM};
 use windows::Win32::NetworkManagement::IpHelper::{
-    GetExtendedTcpTable, MIB_TCP6TABLE_OWNER_PID, MIB_TCPTABLE_OWNER_PID, TCP_TABLE_OWNER_PID_LISTENER,
+    GetExtendedTcpTable, MIB_TCP6ROW_OWNER_PID, MIB_TCP6TABLE_OWNER_PID, MIB_TCPROW_OWNER_PID, MIB_TCPTABLE_OWNER_PID, TCP_TABLE_OWNER_PID_LISTENER,
 };
 use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
 use windows::Win32::System::Threading::{
@@ -27,6 +28,11 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::{PWSTR, w};
 
 const MAX_BODY: u64 = 64 * 1024;
+/// Connections handled at once; more are dropped, so a runaway script can't pile up threads.
+const MAX_CONNECTIONS: usize = 64;
+/// The longest question shown with Allow / Deny. Longer ones go to the terminal: nobody should
+/// allow a command whose end they weren't shown.
+const MAX_ASK: usize = 2000;
 
 /// Where the island tells `notch` how to reach it. src/bin/notch.rs reads the same path.
 fn endpoint_file() -> PathBuf {
@@ -62,9 +68,10 @@ pub struct DevEvent {
     /// A failed task couldn't get this port (something else is using it).
     #[serde(default)]
     port: Option<u16>,
-    /// Set by the island (never by the sender): an agent is waiting for Allow / Deny.
+    /// Set by the island (never by the sender): an agent is waiting for Allow / Deny. The number
+    /// is this one question's, so a click meant for it can't answer the next one.
     #[serde(default, skip_deserializing)]
-    ask: Option<bool>,
+    ask: Option<u64>,
 }
 
 fn clip(s: &mut String, max: usize) {
@@ -74,9 +81,20 @@ fn clip(s: &mut String, max: usize) {
     }
 }
 
+/// Shows characters that would hide or reorder text (control codes, right-to-left overrides,
+/// zero-width ones) as `\u{202e}`, so what a question looks like is what would run.
+fn unmask(s: &str) -> String {
+    let hides = |c: char| {
+        (c.is_control() && c != '\n' && c != '\t')
+            || matches!(c, '\u{ad}' | '\u{61c}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}' | '\u{e0000}'..='\u{e007f}')
+    };
+    s.chars().map(|c| if hides(c) { format!("\\u{{{:x}}}", c as u32) } else { c.to_string() }).collect()
+}
+
 impl DevEvent {
     /// Rejects unknown kinds and states, and trims every text so a chatty script can't flood the UI.
-    fn checked(mut self) -> Option<Self> {
+    /// A question (`is_ask`) is never trimmed: it's shown whole or refused.
+    fn checked(mut self, is_ask: bool) -> Option<Self> {
         let ok = ["task", "agent"].contains(&self.kind.as_str())
             && ["running", "waiting", "done", "failed"].contains(&self.state.as_str())
             && !self.id.is_empty();
@@ -85,6 +103,21 @@ impl DevEvent {
         }
         clip(&mut self.id, 100);
         clip(&mut self.title, 120);
+        if is_ask {
+            // Only agents ask, and they must be waiting for the answer.
+            if self.kind != "agent" || self.state != "waiting" {
+                return None;
+            }
+            let question = unmask(self.detail.as_deref()?);
+            if question.trim().is_empty() || question.chars().count() > MAX_ASK {
+                return None;
+            }
+            self.detail = Some(question);
+            if let Some(cwd) = &mut self.cwd {
+                clip(cwd, 300);
+            }
+            return Some(self);
+        }
         for text in [&mut self.detail, &mut self.cwd].into_iter().flatten() {
             clip(text, 300);
         }
@@ -92,10 +125,11 @@ impl DevEvent {
     }
 }
 
-fn random_token() -> String {
-    use std::hash::{BuildHasher, RandomState};
-    // RandomState is seeded from the OS's random source; two of them make a 128-bit token.
-    (0..2).map(|i| format!("{:016x}", RandomState::new().hash_one(i))).collect()
+/// 256 bits from the OS's random source. None if it has none to give (then there's no endpoint).
+fn random_token() -> Option<String> {
+    let mut bytes = [0u8; 32];
+    getrandom::fill(&mut bytes).ok()?;
+    Some(bytes.iter().map(|b| format!("{b:02x}")).collect())
 }
 
 /// Starts the endpoint (127.0.0.1, a random port, a token in a file only this user can read)
@@ -105,21 +139,28 @@ pub fn spawn(window: WebviewWindow) {
     spawn_port_watch(window.clone());
     let Ok(listener) = TcpListener::bind("127.0.0.1:0") else { return };
     let Ok(port) = listener.local_addr().map(|a| a.port()) else { return };
-    let token = random_token();
+    let Some(token) = random_token() else { return };
     let file = endpoint_file();
     if let Some(dir) = file.parent() {
         let _ = std::fs::create_dir_all(dir);
     }
-    if std::fs::write(&file, serde_json::json!({ "port": port, "token": token }).to_string()).is_err() {
+    if crate::platform::write_atomic(&file, serde_json::json!({ "port": port, "token": token }).to_string().as_bytes()).is_err() {
         return;
     }
     let token: &'static str = token.leak();
     std::thread::spawn(move || {
         // A thread per connection: an /ask waits for your click while reports keep coming in.
+        let open = Arc::new(());
         for stream in listener.incoming().flatten() {
+            if Arc::strong_count(&open) > MAX_CONNECTIONS {
+                continue;
+            }
             let window = window.clone();
+            let counted = open.clone();
             std::thread::spawn(move || {
+                let _counted = counted;
                 let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
+                let _ = stream.set_write_timeout(Some(Duration::from_secs(2)));
                 let (status, body) = match read_event(&stream, token) {
                     Ok((false, event)) => {
                         let _ = window.emit("dev", event);
@@ -135,13 +176,25 @@ pub fn spawn(window: WebviewWindow) {
     });
 }
 
-/// Pending "allow this tool?" questions, by agent id, waiting for a click in the island.
-static ASKS: Mutex<Option<HashMap<String, std::sync::mpsc::Sender<bool>>>> = Mutex::new(None);
+/// Pending "allow this tool?" questions, by agent id, waiting for a click in the island: the
+/// question's own number and where its answer goes.
+type Asks = HashMap<String, (u64, std::sync::mpsc::Sender<bool>)>;
+static ASKS: Mutex<Option<Asks>> = Mutex::new(None);
+static NEXT_ASK: AtomicU64 = AtomicU64::new(1);
+
+/// Takes out question `number` of agent `id`, if that's still the one waiting.
+fn take_ask(asks: &mut Asks, id: &str, number: u64) -> Option<std::sync::mpsc::Sender<bool>> {
+    if asks.get(id)?.0 != number {
+        return None;
+    }
+    asks.remove(id).map(|(_, tx)| tx)
+}
 
 /// Shows the question and waits up to 55 s: "allow", "deny", or "" (no answer, so Claude asks
 /// in its terminal as usual). Never answers on its own.
 fn ask(window: &WebviewWindow, mut event: DevEvent) -> String {
     let (tx, rx) = std::sync::mpsc::channel();
+    let number = NEXT_ASK.fetch_add(1, Ordering::Relaxed);
     {
         let mut asks = ASKS.lock().unwrap();
         let asks = asks.get_or_insert_default();
@@ -149,15 +202,15 @@ fn ask(window: &WebviewWindow, mut event: DevEvent) -> String {
         if asks.contains_key(&event.id) {
             return String::new();
         }
-        asks.insert(event.id.clone(), tx);
+        asks.insert(event.id.clone(), (number, tx));
     }
     let id = event.id.clone();
-    event.ask = Some(true);
+    event.ask = Some(number);
     let _ = window.emit("dev", event);
     let answer = rx.recv_timeout(Duration::from_secs(55));
-    ASKS.lock().unwrap().get_or_insert_default().remove(&id);
+    take_ask(ASKS.lock().unwrap().get_or_insert_default(), &id, number);
     // Either way the buttons go: answered here, or the terminal has the question now.
-    let _ = window.emit("ask-done", serde_json::json!({ "id": id, "answered": answer.is_ok() }));
+    let _ = window.emit("ask-done", serde_json::json!({ "id": id, "ask": number, "answered": answer.is_ok() }));
     match answer {
         Ok(true) => "allow".into(),
         Ok(false) => "deny".into(),
@@ -167,8 +220,8 @@ fn ask(window: &WebviewWindow, mut event: DevEvent) -> String {
 
 /// Your answer to an agent's "allow this tool?" from the island.
 #[tauri::command]
-pub fn answer_ask(id: String, allow: bool) -> Result<(), String> {
-    let tx = ASKS.lock().unwrap().get_or_insert_default().remove(&id).ok_or("That question has already gone to the terminal.")?;
+pub fn answer_ask(id: String, ask: u64, allow: bool) -> Result<(), String> {
+    let tx = take_ask(ASKS.lock().unwrap().get_or_insert_default(), &id, ask).ok_or("That question has already gone to the terminal.")?;
     tx.send(allow).map_err(|_| "That question has already gone to the terminal.".to_string())
 }
 
@@ -215,11 +268,7 @@ fn read_event(stream: impl Read, token: &str) -> Result<(bool, DevEvent), &'stat
     }
     let mut body = vec![0; length as usize];
     reader.read_exact(&mut body).map_err(|_| BAD)?;
-    let event = serde_json::from_slice::<DevEvent>(&body).map_err(|_| BAD)?.checked().ok_or("422 Unprocessable Entity")?;
-    // Only agents ask, and they must be waiting for the answer.
-    if is_ask && (event.kind != "agent" || event.state != "waiting") {
-        return Err("422 Unprocessable Entity");
-    }
+    let event = serde_json::from_slice::<DevEvent>(&body).map_err(|_| BAD)?.checked(is_ask).ok_or("422 Unprocessable Entity")?;
     Ok((is_ask, event))
 }
 
@@ -269,19 +318,20 @@ fn listening() -> Vec<(u16, u32, bool)> {
             buf
         }
     };
+    // The rows follow the table's header; pointers all the way, since the struct itself only declares one.
     // AF_INET = 2, AF_INET6 = 23.
     let v4 = table(2);
     if !v4.is_empty() {
-        let t = unsafe { &*(v4.as_ptr() as *const MIB_TCPTABLE_OWNER_PID) };
-        for r in unsafe { std::slice::from_raw_parts(t.table.as_ptr(), t.dwNumEntries as usize) } {
+        let t = v4.as_ptr().cast::<MIB_TCPTABLE_OWNER_PID>();
+        for r in unsafe { std::slice::from_raw_parts((&raw const (*t).table).cast::<MIB_TCPROW_OWNER_PID>(), (*t).dwNumEntries as usize) } {
             let public = r.dwLocalAddr.to_ne_bytes()[0] != 127;
             *found.entry((u16::from_be(r.dwLocalPort as u16), r.dwOwningPid)).or_default() |= public;
         }
     }
     let v6 = table(23);
     if !v6.is_empty() {
-        let t = unsafe { &*(v6.as_ptr() as *const MIB_TCP6TABLE_OWNER_PID) };
-        for r in unsafe { std::slice::from_raw_parts(t.table.as_ptr(), t.dwNumEntries as usize) } {
+        let t = v6.as_ptr().cast::<MIB_TCP6TABLE_OWNER_PID>();
+        for r in unsafe { std::slice::from_raw_parts((&raw const (*t).table).cast::<MIB_TCP6ROW_OWNER_PID>(), (*t).dwNumEntries as usize) } {
             let loopback = r.ucLocalAddr[..15].iter().all(|b| *b == 0) && r.ucLocalAddr[15] == 1;
             *found.entry((u16::from_be(r.dwLocalPort as u16), r.dwOwningPid)).or_default() |= !loopback;
         }
@@ -306,7 +356,7 @@ pub(crate) fn exe_of(pid: u32) -> Option<PathBuf> {
 /// Windows' own services and anything we can't even look at are left out.
 fn is_system(pid: u32, exe: Option<&Path>) -> bool {
     let windir = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into()).to_lowercase();
-    pid <= 4 || pid == std::process::id() || exe.is_none_or(|e| e.to_string_lossy().to_lowercase().starts_with(&windir))
+    pid <= 4 || pid == std::process::id() || exe.is_none_or(|e| e.to_string_lossy().to_lowercase().starts_with(&format!("{}\\", windir.trim_end_matches('\\'))))
 }
 
 const DEV_NAMES: &[&str] = &[
@@ -637,14 +687,22 @@ fn claude_settings() -> PathBuf {
     PathBuf::from(std::env::var_os("USERPROFILE").unwrap_or_default()).join(".claude").join("settings.json")
 }
 
-fn user_path() -> (String, u32) {
-    let env = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER).open_subkey("Environment").ok();
-    env.and_then(|k| k.get_raw_value("Path").ok())
-        .map(|v| {
-            let wide: Vec<u16> = v.bytes.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
-            (String::from_utf16_lossy(&wide).trim_end_matches('\0').to_string(), v.vtype as u32)
-        })
-        .unwrap_or_default()
+/// The user's own PATH and its registry type; empty if there isn't one yet. Any other problem is
+/// an error: taking it for empty and writing it back would wipe the user's PATH.
+fn user_path() -> Result<(String, u32), String> {
+    let value = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER).open_subkey("Environment").and_then(|k| k.get_raw_value("Path"));
+    let v = match value {
+        Ok(v) => v,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok((String::new(), 2)),
+        Err(e) => return Err(format!("couldn't read your PATH, so it was left alone: {e}")),
+    };
+    let wide: Vec<u16> = v.bytes.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+    let kind = v.vtype as u32;
+    match String::from_utf16(&wide) {
+        // 1 is REG_SZ, 2 REG_EXPAND_SZ.
+        Ok(path) if kind == 1 || kind == 2 => Ok((path.trim_end_matches('\0').to_string(), kind)),
+        _ => Err("your PATH is stored in an unexpected way, so it was left alone".into()),
+    }
 }
 
 fn on_path(path: &str, dir: &Path) -> bool {
@@ -665,18 +723,27 @@ const HOOK_EVENTS: &[&str] = &["UserPromptSubmit", "Notification", "Stop", "Perm
 
 /// Ours now (notch-hook.exe) or from before it (notch.exe hook), so old entries get replaced.
 fn is_ours(entry: &serde_json::Value) -> bool {
-    entry["hooks"].as_array().is_some_and(|hooks| hooks.iter().any(|h| h["command"].as_str().is_some_and(|c| c.contains(r"\linnotch\bin\notch"))))
+    entry["hooks"].as_array().is_some_and(|hooks| hooks.iter().any(is_our_hook))
+}
+
+fn is_our_hook(hook: &serde_json::Value) -> bool {
+    hook["command"].as_str().is_some_and(|c| c.contains(r"\linnotch\bin\notch"))
 }
 
 #[tauri::command]
-pub fn dev_setup() -> Setup {
+pub async fn dev_setup() -> Result<Setup, String> {
+    // Runs `where.exe`, so not on the main thread.
+    tauri::async_runtime::spawn_blocking(current_setup).await.map_err(|e| e.to_string())
+}
+
+fn current_setup() -> Setup {
     let settings = claude_settings();
     let claude = std::fs::read_to_string(&settings)
         .ok()
         .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
         .is_some_and(|v| HOOK_EVENTS.iter().all(|e| v["hooks"][e].as_array().is_some_and(|l| l.iter().any(is_ours))));
     Setup {
-        cli: cli_dir().join("notch.exe").is_file() && on_path(&user_path().0, &cli_dir()),
+        cli: cli_dir().join("notch.exe").is_file() && user_path().is_ok_and(|(path, _)| on_path(&path, &cli_dir())),
         claude_found: settings.parent().is_some_and(Path::is_dir),
         claude,
         shell: shell_files().iter().any(|(_, f, _)| std::fs::read_to_string(f).is_ok_and(|t| t.contains(BLOCK_START))),
@@ -805,12 +872,19 @@ fn set_shell_watch(on: bool) -> Result<String, String> {
         if on && !cli_dir().join("notch.exe").is_file() {
             return Err("Set up the notch command first.".to_string());
         }
-        let (mut done, mut blocked) = (vec![], vec![]);
+        let (mut done, mut blocked, mut unreadable) = (vec![], vec![], vec![]);
         for (name, file, snippet) in shell_files() {
-            let text = std::fs::read_to_string(&file).unwrap_or_default();
+            // A profile we can't read as text (Windows PowerShell's can be UTF-16) isn't ours to rewrite.
+            let text = match crate::platform::read_text(&file) {
+                Ok(text) => text.unwrap_or_default(),
+                Err(e) => {
+                    unreadable.push(format!("{name}: {e}"));
+                    continue;
+                }
+            };
             if !on {
                 if text.contains(BLOCK_START) {
-                    std::fs::write(&file, with_block(&text, None)).map_err(|e| format!("{name}: {e}"))?;
+                    crate::platform::write_atomic(&file, with_block(&text, None).as_bytes()).map_err(|e| format!("{name}: {e}"))?;
                 }
                 continue;
             }
@@ -822,7 +896,7 @@ fn set_shell_watch(on: bool) -> Result<String, String> {
             if let Some(dir) = file.parent() {
                 std::fs::create_dir_all(dir).map_err(|e| format!("{name}: {e}"))?;
             }
-            std::fs::write(&file, with_block(&text, Some(snippet))).map_err(|e| format!("{name}: {e}"))?;
+            crate::platform::write_atomic(&file, with_block(&text, Some(snippet)).as_bytes()).map_err(|e| format!("{name}: {e}"))?;
             done.push(name);
         }
         if !on {
@@ -831,6 +905,9 @@ fn set_shell_watch(on: bool) -> Result<String, String> {
         let mut message = if done.is_empty() { "No shell could be set up.".to_string() } else { format!("Watching long commands in {}. Open a new terminal.", done.join(", ")) };
         if !blocked.is_empty() {
             message += &format!(" {} blocks profile scripts; run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` there to include it.", blocked.join(", "));
+        }
+        for problem in &unreadable {
+            message += &format!(" {problem}.");
         }
         if done.is_empty() { Err(message) } else { Ok(message) }
     }
@@ -860,9 +937,10 @@ fn without_dir(path: &str, dir: &Path) -> String {
 pub fn cleanup() {
     let _ = set_shell_watch(false);
     let _ = connect_claude(false);
-    let (path, kind) = user_path();
-    if on_path(&path, &cli_dir()) {
-        let _ = set_user_path(&without_dir(&path, &cli_dir()), kind);
+    if let Ok((path, kind)) = user_path() {
+        if on_path(&path, &cli_dir()) {
+            let _ = set_user_path(&without_dir(&path, &cli_dir()), kind);
+        }
     }
     let _ = std::fs::remove_dir_all(cli_dir());
     let _ = std::fs::remove_file(endpoint_file());
@@ -871,10 +949,15 @@ pub fn cleanup() {
 /// Copies `notch.exe` and `notch-hook.exe` (built next to the island) into their own folder and
 /// puts that on the user's PATH. New terminals pick it up; open ones keep their old PATH.
 #[tauri::command]
-pub fn install_cli() -> Result<(), String> {
+pub async fn install_cli() -> Result<(), String> {
+    // Tells every open window about the new PATH, and waits for them: not on the main thread.
+    tauri::async_runtime::spawn_blocking(set_up_cli).await.map_err(|e| e.to_string())?
+}
+
+fn set_up_cli() -> Result<(), String> {
+    let (path, kind) = user_path()?;
     copy_cli()?;
     let dir = cli_dir();
-    let (path, kind) = user_path();
     if !on_path(&path, &dir) {
         let joined = if path.trim().is_empty() { dir.display().to_string() } else { format!("{};{}", path.trim_end_matches(';'), dir.display()) };
         set_user_path(&joined, kind)?;
@@ -904,7 +987,7 @@ fn refresh_cli() {
     }
     // A `notch` command running right now keeps notch.exe locked; next start tries again.
     let _ = copy_cli();
-    if dev_setup().claude {
+    if current_setup().claude {
         let _ = connect_claude(true);
     }
 }
@@ -917,7 +1000,7 @@ pub fn connect_claude(on: bool) -> Result<(), String> {
         return Err("Set up the notch command first.".into());
     }
     let file = claude_settings();
-    let text = std::fs::read_to_string(&file).unwrap_or_else(|_| "{}".into());
+    let text = crate::platform::read_text(&file)?.unwrap_or_else(|| "{}".into());
     let mut settings: serde_json::Value =
         serde_json::from_str(&text).map_err(|_| "~/.claude/settings.json isn't valid JSON, so it was left alone.".to_string())?;
     let changed = set_hooks(&mut settings, on, &hook_command()).ok_or("~/.claude/settings.json has an unexpected shape, so it was left alone.")?;
@@ -932,7 +1015,7 @@ pub fn connect_claude(on: bool) -> Result<(), String> {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
     let pretty = serde_json::to_string_pretty(&settings).map_err(|e| e.to_string())?;
-    std::fs::write(&file, pretty + "\n").map_err(|e| e.to_string())
+    crate::platform::write_atomic(&file, (pretty + "\n").as_bytes()).map_err(|e| e.to_string())
 }
 
 /// Puts our hook under each event (or takes it out). None if the file's shape isn't what Claude
@@ -943,7 +1026,15 @@ fn set_hooks(settings: &mut serde_json::Value, on: bool, command: &str) -> Optio
     let hooks = root.entry("hooks").or_insert_with(|| serde_json::json!({})).as_object_mut()?;
     for event in HOOK_EVENTS {
         let list = hooks.entry(*event).or_insert_with(|| serde_json::json!([])).as_array_mut()?;
-        list.retain(|e| !is_ours(e));
+        // Only our own command goes: someone may have put theirs in the same entry.
+        list.retain_mut(|entry| {
+            if !is_ours(entry) {
+                return true;
+            }
+            let Some(hooks) = entry["hooks"].as_array_mut() else { return true };
+            hooks.retain(|h| !is_our_hook(h));
+            !hooks.is_empty()
+        });
         if on {
             // The island waits 55 s for your click; give the hook a little longer than that.
             let timeout = if *event == "PermissionRequest" { 60 } else { 10 };
@@ -1000,6 +1091,43 @@ Content-Length: {}
         let (asked, q) = read_event(ask(question).as_bytes(), "t").unwrap();
         assert!(asked && q.ask.is_none(), "the sender can't set ask itself");
         assert_eq!(read_event(ask(body).as_bytes(), "t").unwrap_err(), "422 Unprocessable Entity", "a task can't ask");
+    }
+
+    #[test]
+    fn questions_are_shown_whole_or_not_at_all() {
+        let ask = |detail: &str| {
+            let body = serde_json::json!({ "id": "c", "kind": "agent", "title": "Claude", "state": "waiting", "detail": detail }).to_string();
+            let request = format!("POST /ask HTTP/1.1\r\nX-Linnotch-Token: t\r\nContent-Length: {}\r\n\r\n{body}", body.len());
+            read_event(request.as_bytes(), "t").map(|(_, e)| e.detail.unwrap())
+        };
+        let long = format!("Bash: echo {} && del important", "a".repeat(1500));
+        assert_eq!(ask(&long).unwrap(), long, "the end of a long command isn't cut off");
+        assert!(ask(&"a".repeat(MAX_ASK + 1)).is_err(), "too long to show: the terminal asks");
+        assert!(ask("  ").is_err(), "nothing to decide on");
+        assert_eq!(ask("Bash: rm \u{202e}txt.a\u{200b}").unwrap(), "Bash: rm \\u{202e}txt.a\\u{200b}", "hidden characters are spelled out");
+    }
+
+    #[test]
+    fn a_click_answers_only_the_question_it_was_for() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let mut asks = Asks::from([("claude-1".to_string(), (8, tx))]);
+        assert!(take_ask(&mut asks, "claude-1", 7).is_none(), "question 7 has gone; this is the next one");
+        take_ask(&mut asks, "claude-1", 8).unwrap().send(true).unwrap();
+        assert!(rx.recv().unwrap() && asks.is_empty());
+    }
+
+    #[test]
+    fn tokens_are_long_and_never_repeat() {
+        let (a, b) = (random_token().unwrap(), random_token().unwrap());
+        assert!(a.len() == 64 && a != b);
+    }
+
+    #[test]
+    fn a_hook_sharing_our_entry_survives() {
+        let ours = r#""C:\Users\me\AppData\Local\linnotch\bin\notch-hook.exe""#;
+        let mut s = serde_json::json!({ "hooks": { "Stop": [{ "hooks": [{ "type": "command", "command": ours }, { "type": "command", "command": "mine" }] }] } });
+        assert_eq!(set_hooks(&mut s, false, ours), Some(true));
+        assert_eq!(s, serde_json::json!({ "hooks": { "Stop": [{ "hooks": [{ "type": "command", "command": "mine" }] }] } }));
     }
 
     #[test]

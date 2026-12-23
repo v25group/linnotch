@@ -12,7 +12,7 @@ use windows::Devices::Bluetooth::{BluetoothConnectionStatus, BluetoothDevice, Bl
 use windows::Devices::Enumeration::{DeviceInformation, DeviceInformationKind};
 use windows::Foundation::{DateTime, IReference, Size, TimeSpan};
 use windows::UI::Notifications::Management::{UserNotificationListener, UserNotificationListenerAccessStatus};
-use windows::UI::Notifications::{KnownNotificationBindings, NotificationKinds};
+use windows::UI::Notifications::{KnownNotificationBindings, NotificationKinds, UserNotification};
 use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
 use windows::Win32::Media::Audio::{IMMDeviceEnumerator, MMDeviceEnumerator, eConsole, eRender};
 use windows::Win32::System::Com::{CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx};
@@ -220,7 +220,7 @@ fn bluetooth() -> windows::core::Result<Vec<Device>> {
         let found = DeviceInformation::FindAllAsyncAqsFilterAndAdditionalProperties(&selector, &props(&[CONTAINER]))?.join()?;
         for i in 0..found.Size()? {
             let d = found.GetAt(i)?;
-            let name = d.Name()?.to_string();
+            let name = d.Name()?.to_string_lossy();
             // Earbuds often show up both as classic and LE devices.
             if out.iter().any(|o| o.name == name) {
                 continue;
@@ -249,14 +249,14 @@ fn battery_of(container: GUID) -> windows::core::Result<Option<u8>> {
 const EPOCH_GAP_SECS: i64 = 11_644_473_600;
 
 pub(crate) fn unix_ms(t: DateTime) -> i64 {
-    t.UniversalTime / 10_000 - EPOCH_GAP_SECS * 1000
+    t.universal_time / 10_000 - EPOCH_GAP_SECS * 1000
 }
 
 /// The next timed (not all-day) event in the next 12 hours, from the calendars Windows syncs.
 fn next_event(store: &AppointmentStore) -> windows::core::Result<Option<Event>> {
     let now_ms = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64);
-    let now = DateTime { UniversalTime: (now_ms + EPOCH_GAP_SECS * 1000) * 10_000 };
-    let found = store.FindAppointmentsAsync(now, TimeSpan { Duration: 12 * 3600 * 10_000_000 })?.join()?;
+    let now = DateTime { universal_time: (now_ms + EPOCH_GAP_SECS * 1000) * 10_000 };
+    let found = store.FindAppointmentsAsync(now, TimeSpan { duration: 12 * 3600 * 10_000_000 })?.join()?;
     let mut next: Option<Event> = None;
     for i in 0..found.Size()? {
         let a = found.GetAt(i)?;
@@ -265,9 +265,14 @@ fn next_event(store: &AppointmentStore) -> windows::core::Result<Option<Event>> 
         if a.AllDay()? || start < now_ms || next.as_ref().is_some_and(|n| n.start <= start) {
             continue;
         }
-        next = Some(Event { title: a.Subject()?.to_string(), start, location: a.Location()?.to_string() });
+        next = Some(Event { title: a.Subject()?.to_string_lossy(), start, location: a.Location()?.to_string_lossy() });
     }
     Ok(next)
+}
+
+fn toast_lines(n: &UserNotification) -> windows::core::Result<Vec<String>> {
+    let texts = n.Notification()?.Visual()?.GetBinding(&KnownNotificationBindings::ToastGeneric()?)?.GetTextElements()?;
+    Ok((0..texts.Size()?).filter_map(|i| texts.GetAt(i).and_then(|t| t.Text()).ok()).map(|t| t.to_string_lossy()).collect())
 }
 
 /// Toasts that arrived since the last call. The first call only records what's already there.
@@ -280,17 +285,18 @@ fn new_notifications(
     let mut current = HashSet::new();
     let mut new = vec![];
     for i in 0..list.Size()? {
-        let n = list.GetAt(i)?;
-        let id = n.Id()?;
+        let Ok(n) = list.GetAt(i) else { continue };
+        let Ok(id) = n.Id() else { continue };
         current.insert(id);
         if seen.as_ref().is_none_or(|s| s.contains(&id)) {
             continue;
         }
-        let texts = n.Notification()?.Visual()?.GetBinding(&KnownNotificationBindings::ToastGeneric()?)?.GetTextElements()?;
-        let lines: Vec<String> = (0..texts.Size()?).filter_map(|i| texts.GetAt(i).and_then(|t| t.Text()).ok()).map(|t| t.to_string()).collect();
+        // One that can't be read (an old-style toast without this binding) is skipped by itself;
+        // failing here would hide every other notification for as long as it's in the centre.
+        let Ok(lines) = toast_lines(&n) else { continue };
         let info = n.AppInfo().ok();
-        let app = info.as_ref().and_then(|a| a.DisplayInfo().and_then(|d| d.DisplayName()).ok()).map(|s| s.to_string()).unwrap_or_default();
-        let aumid = info.as_ref().and_then(|a| a.AppUserModelId().ok()).map(|s| s.to_string()).unwrap_or_default();
+        let app = info.as_ref().and_then(|a| a.DisplayInfo().and_then(|d| d.DisplayName()).ok()).map(|s| s.to_string_lossy()).unwrap_or_default();
+        let aumid = info.as_ref().and_then(|a| a.AppUserModelId().ok()).map(|s| s.to_string_lossy()).unwrap_or_default();
         // Logos are read once per app; they don't change between messages. The Start menu's icon
         // works for Store and desktop apps; the app's own logo is the fallback.
         let icon = logos
@@ -354,7 +360,7 @@ mod tests {
     fn winrt_time_converts_to_unix_ms() {
         // 2026-01-01T00:00:00Z
         let unix = 1_767_225_600_000;
-        assert_eq!(unix_ms(DateTime { UniversalTime: (unix + EPOCH_GAP_SECS * 1000) * 10_000 }), unix);
+        assert_eq!(unix_ms(DateTime { universal_time: (unix + EPOCH_GAP_SECS * 1000) * 10_000 }), unix);
     }
 }
 

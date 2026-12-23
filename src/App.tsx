@@ -359,8 +359,9 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [flash?.kind]);
   const playing = player.media?.playing ? player.media : null;
-  // Updates restart the island, so automatic ones wait until it's closed and its own player is quiet.
-  const updater = useUpdater(() => !hovered && !local.media?.playing, useCallback((version: string) => show({ kind: "update", version }), [show]));
+  // Updates restart the island, so automatic ones wait until it's closed, its own player is quiet
+  // and no file is being converted.
+  const updater = useUpdater(() => !hovered && !local.media?.playing && stage.kind !== "converting", useCallback((version: string) => show({ kind: "update", version }), [show]));
 
   // Hover opens on the player when there's music, otherwise on the timer.
   // What opens on hover: Now playing during a song, else Today, else the first tab in the dock.
@@ -529,7 +530,7 @@ export default function App() {
 
   // Rust hit-tests the cursor against this box (notch + tray/dock), and keeps the island open while pinned.
   useEffect(() => {
-    invoke("set_pill", { width: reportWidth, height: reportHeight, pinned });
+    invoke("set_pill", { width: reportWidth, height: reportHeight, pinned }).catch(() => {});
   }, [reportWidth, reportHeight, pinned]);
 
   const radius = view === "collapsed" ? 14 : view === "flash" && flash?.kind !== "volume" && flash?.kind !== "brightness" ? 22 : 26;
@@ -680,7 +681,7 @@ export default function App() {
                   </div>
                 </div>
                 <div className="flex gap-2">
-                  <Button accent={accent} onClick={() => invoke("reveal", { path: stage.out })}>Show in folder</Button>
+                  <Button accent={accent} onClick={() => invoke("reveal", { path: stage.out }).catch(() => {})}>Show in folder</Button>
                   <Button onClick={() => setStage({ kind: "ready", path: stage.path, info: stage.info })}>Another format</Button>
                   <div className="flex-1" />
                   <Button onClick={close}>Done</Button>

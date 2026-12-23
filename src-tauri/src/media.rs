@@ -48,13 +48,13 @@ fn read(session: &Session) -> windows::core::Result<Media> {
     let controls = info.Controls()?;
     let timeline = session.GetTimelineProperties()?;
     Ok(Media {
-        title: props.Title()?.to_string(),
-        artist: props.Artist()?.to_string(),
-        album: props.AlbumTitle()?.to_string(),
-        app: app_name(&session.SourceAppUserModelId()?.to_string()),
+        title: props.Title()?.to_string_lossy(),
+        artist: props.Artist()?.to_string_lossy(),
+        album: props.AlbumTitle()?.to_string_lossy(),
+        app: app_name(&session.SourceAppUserModelId()?.to_string_lossy()),
         playing: info.PlaybackStatus()? == Status::Playing,
-        position: timeline.Position()?.Duration / TICKS_PER_MS,
-        duration: (timeline.EndTime()?.Duration - timeline.StartTime()?.Duration) / TICKS_PER_MS,
+        position: timeline.Position()?.duration / TICKS_PER_MS,
+        duration: (timeline.EndTime()?.duration - timeline.StartTime()?.duration) / TICKS_PER_MS,
         updated: crate::system::unix_ms(timeline.LastUpdatedTime()?),
         can_next: controls.IsNextEnabled()?,
         can_previous: controls.IsPreviousEnabled()?,
@@ -78,7 +78,7 @@ pub(crate) fn data_url(image: &IRandomAccessStreamReference) -> windows::core::R
     let read = stream.ReadAsync(&buffer, size, InputStreamOptions::None)?.join()?;
     let mut bytes = vec![0u8; read.Length()? as usize];
     DataReader::FromBuffer(&read)?.ReadBytes(&mut bytes)?;
-    let mime = stream.ContentType().map(|t| t.to_string()).ok().filter(|t| !t.is_empty()).unwrap_or("image/png".into());
+    let mime = stream.ContentType().map(|t| t.to_string_lossy()).ok().filter(|t| !t.is_empty()).unwrap_or("image/png".into());
     Ok(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)))
 }
 

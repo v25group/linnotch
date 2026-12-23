@@ -180,6 +180,16 @@ pub fn remember_foreground(foreground: isize, island: isize) {
     }
 }
 
+/// Whether two windows belong to the same process (an app's dialog counts as the app).
+fn same_app(a: isize, b: isize) -> bool {
+    let pid = |h: isize| {
+        let mut pid = 0;
+        unsafe { windows::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId(HWND(h as *mut _), Some(&mut pid)) };
+        pid
+    };
+    a == b || (pid(a) != 0 && pid(a) == pid(b))
+}
+
 /// Gives focus back to the window the user was in and presses Ctrl+V there.
 pub fn paste_into_last_window() -> Result<(), String> {
     use windows::Win32::UI::Input::KeyboardAndMouse::{INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput, VIRTUAL_KEY, VK_CONTROL, VK_V};
@@ -193,6 +203,10 @@ pub fn paste_into_last_window() -> Result<(), String> {
     }
     // Give the window a moment to take focus before the keys arrive.
     std::thread::sleep(std::time::Duration::from_millis(120));
+    // Something else may have come to the front meanwhile; never type the clipboard into that.
+    if !same_app(foreground_window(), target) {
+        return Err("another window came to the front".into());
+    }
     let key = |vk: VIRTUAL_KEY, up: bool| INPUT {
         r#type: INPUT_KEYBOARD,
         Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: vk, dwFlags: if up { KEYEVENTF_KEYUP } else { KEYBD_EVENT_FLAGS(0) }, ..Default::default() } },
@@ -223,9 +237,66 @@ pub fn first_instance() -> bool {
     created.is_ok() && unsafe { GetLastError() } != ERROR_ALREADY_EXISTS
 }
 
+/// `arg` in quotes for Explorer, which splits its command line at commas ("a,b.txt") when it isn't
+/// quoted. None if it holds a quote itself: no file name can, and it would end the quoting early.
+fn quoted(arg: &std::ffi::OsStr) -> Option<std::ffi::OsString> {
+    if arg.to_string_lossy().contains('"') {
+        return None;
+    }
+    let mut out = std::ffi::OsString::from("\"");
+    out.push(arg);
+    out.push("\"");
+    Some(out)
+}
+
+fn run_explorer(prefix: &str, arg: &std::ffi::OsStr) -> Result<(), String> {
+    use std::os::windows::process::CommandExt;
+    let mut line = std::ffi::OsString::from(prefix);
+    line.push(quoted(arg).ok_or("That name can't be opened.")?);
+    std::process::Command::new("explorer.exe").raw_arg(line).spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
 /// Hands `arg` (a file, URL or `shell:` path) to Explorer, which opens it the way a double-click would.
 pub fn explorer(arg: impl AsRef<std::ffi::OsStr>) -> Result<(), String> {
-    std::process::Command::new("explorer.exe").arg(arg).spawn().map(|_| ()).map_err(|e| e.to_string())
+    run_explorer("", arg.as_ref())
+}
+
+/// Opens Explorer with the file or folder selected.
+pub fn reveal(path: impl AsRef<std::ffi::OsStr>) -> Result<(), String> {
+    run_explorer("/select,", path.as_ref())
+}
+
+/// The text of one of the user's own files, None if there's no such file. Anything else that goes
+/// wrong (locked, no access, not UTF-8) is an error: treating it as empty and then saving would
+/// wipe the file.
+pub fn read_text(path: &std::path::Path) -> Result<Option<String>, String> {
+    match std::fs::read_to_string(path) {
+        Ok(text) => Ok(Some(text)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(format!("couldn't read {}, so it was left alone: {e}", path.display())),
+    }
+}
+
+/// Replaces a file in one step (a temporary file next to it, then a rename), so a crash or a full
+/// disk halfway never leaves it cut short. A symlinked file stays a symlink.
+pub fn write_atomic(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    static COUNT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let target = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+    let n = COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let mut name = target.file_name().unwrap_or_default().to_os_string();
+    name.push(format!(".{}-{n}.linnotch-tmp", std::process::id()));
+    let tmp = target.with_file_name(name);
+    let written = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&tmp)
+        .and_then(|mut f| f.write_all(bytes).and_then(|_| f.sync_all()))
+        .and_then(|_| std::fs::rename(&tmp, &target));
+    if written.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    written
 }
 
 /// Whether `path` sits directly in `dir` (both resolved, so `..` and junctions can't escape).
@@ -261,6 +332,28 @@ pub fn set_start_with_windows(on: bool) {
 mod tests {
     use super::*;
     use windows::Win32::Foundation::RECT;
+
+    #[test]
+    fn explorer_arguments_are_always_quoted() {
+        use std::ffi::OsStr;
+        assert_eq!(quoted(OsStr::new(r"C:\a,b.txt")).unwrap(), r#""C:\a,b.txt""#);
+        assert!(quoted(OsStr::new(r#"C:\a" /root,"C:\b"#)).is_none());
+    }
+
+    #[test]
+    fn files_are_replaced_whole_and_unreadable_ones_are_errors() {
+        let dir = std::env::temp_dir().join(format!("linnotch-atomic-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("profile.ps1");
+        assert_eq!(read_text(&file), Ok(None), "missing is fine: there's nothing to lose");
+        write_atomic(&file, b"one").unwrap();
+        write_atomic(&file, b"two").unwrap();
+        assert_eq!(read_text(&file), Ok(Some("two".into())));
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1, "no temporary files left");
+        std::fs::write(&file, b"\xFF\xFEh\0i\0").unwrap(); // UTF-16, as old Notepad and PowerShell save
+        assert!(read_text(&file).is_err(), "never mistaken for an empty file");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 
     #[test]
     fn only_a_window_filling_the_monitor_counts_as_fullscreen() {

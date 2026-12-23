@@ -17,8 +17,8 @@ type DevEvent = {
   detail?: string | null; cwd?: string | null; hwnd?: number | null; code?: number | null; ms?: number | null;
   /** A failed task couldn't get this port. */
   port?: number | null;
-  /** An agent is waiting for Allow / Deny from the island. */
-  ask?: boolean | null;
+  /** An agent is waiting for Allow / Deny from the island: the number of this one question. */
+  ask?: number | null;
 };
 export type Job = DevEvent & { started: number; updated: number };
 type Port = { port: number; pid: number; name: string; public: boolean; project: string | null };
@@ -28,8 +28,8 @@ type Setup = { cli: boolean; claude_found: boolean; claude: boolean; shell: bool
 /** A pop-up from the dev tools; hovering it gives a card that can jump to the terminal or the page. */
 export type DevFlash = {
   icon: IconName; color: string; title: string; subtitle?: string; hwnd?: number | null; url?: string;
-  /** Agent id with a question waiting: the card shows Allow / Deny. */
-  ask?: string;
+  /** The agent and question waiting: the card shows Allow / Deny. */
+  ask?: { id: string; ask: number };
   /** Port a failed command couldn't get: the card offers to free it. */
   port?: number | null;
   /** From Claude Code: shown with its logo instead of the icon. */
@@ -54,8 +54,9 @@ export function useDevEnabled() {
   return { on, toggle };
 }
 
-/** Allow or deny an agent's tool call from the island. */
-export const answer = (id: string, allow: boolean) => invoke("answer_ask", { id, allow });
+/** Allow or deny an agent's tool call from the island. `ask` is the question that was on screen, so
+    a late click can't answer the agent's next one. */
+export const answer = (id: string, ask: number, allow: boolean) => invoke("answer_ask", { id, ask, allow });
 /** Stops what's on a port; resolves to what it was ("node"). */
 export const freePort = (port: number) => invoke<string>("free_port", { port });
 
@@ -70,6 +71,17 @@ const seconds = (ms: number) => (ms < 60_000 ? `${(ms / 1000).toFixed(ms < 10_00
 const focus = (hwnd?: number | null) => hwnd && invoke("focus_window", { hwnd }).catch(() => {});
 const openUrl = (url: string) => invoke("open_url", { url }).catch(() => {});
 
+/** The newest 20, and anything still waiting for an answer; older ones are forgotten. */
+function newest(known: Map<string, Job>) {
+  const sorted = [...known.values()].sort((a, b) => b.updated - a.updated);
+  const list = sorted.filter((j, i) => i < 20 || j.ask);
+  if (list.length < known.size) {
+    known.clear();
+    for (const j of list) known.set(j.id, j);
+  }
+  return list;
+}
+
 /** Tasks and agents as they report in, newest first, with a pop-up when one needs you or ends. */
 export function useDev(show: (f: Flash) => void, enabled: boolean) {
   const [jobs, setJobs] = useState<Job[]>([]);
@@ -82,7 +94,7 @@ export function useDev(show: (f: Flash) => void, enabled: boolean) {
     const job = known.current.get(id);
     if (!job) return;
     known.current.set(id, { ...job, ...change, updated: Date.now() });
-    setJobs([...known.current.values()].sort((a, b) => b.updated - a.updated).slice(0, 20));
+    setJobs(newest(known.current));
   }, []);
 
   useEffect(() => {
@@ -98,7 +110,7 @@ export function useDev(show: (f: Flash) => void, enabled: boolean) {
           updated: now,
         };
         known.current.set(e.id, job);
-        setJobs([...known.current.values()].sort((a, b) => b.updated - a.updated).slice(0, 20));
+        setJobs(newest(known.current));
         const where = folder(job.cwd);
         if (job.kind === "task" && (job.state === "done" || job.state === "failed")) {
           const ok = job.state === "done";
@@ -109,7 +121,7 @@ export function useDev(show: (f: Flash) => void, enabled: boolean) {
           } });
         } else if (job.ask) {
           announce.current({ kind: "dev", dev: {
-            icon: "agent", agent: true, color: AMBER, hwnd: job.hwnd, ask: job.id, title: `${job.title} asks to run`, subtitle: job.detail ?? undefined,
+            icon: "agent", agent: true, color: AMBER, hwnd: job.hwnd, ask: { id: job.id, ask: job.ask }, title: `${job.title} asks to run`, subtitle: job.detail ?? undefined,
           } });
         } else if (job.kind === "agent" && (job.state === "waiting" || job.state === "done") && prev?.state !== job.state) {
           announce.current({ kind: "dev", dev: {
@@ -119,8 +131,9 @@ export function useDev(show: (f: Flash) => void, enabled: boolean) {
         }
       }),
       // The question was answered here, or went to the terminal after 55 s.
-      listen<{ id: string; answered: boolean }>("ask-done", ({ payload }) => {
-        update(payload.id, payload.answered ? { ask: false, state: "running", detail: "Working…" } : { ask: false });
+      listen<{ id: string; ask: number; answered: boolean }>("ask-done", ({ payload }) => {
+        if (known.current.get(payload.id)?.ask !== payload.ask) return; // it already asks something else
+        update(payload.id, payload.answered ? { ask: null, state: "running", detail: "Working…" } : { ask: null });
       }),
       listen<Port>("port-opened", ({ payload: p }) => {
         if (!on.current) return;
@@ -318,10 +331,18 @@ export function DevFlashView({ flash }: { flash: DevFlash }) {
 const solid = "flex h-8 flex-1 items-center justify-center gap-1.5 rounded-full text-[12.5px] font-semibold hover:brightness-90";
 const quiet = "flex h-8 flex-1 items-center justify-center gap-1.5 rounded-full bg-white/10 text-[12.5px] font-medium hover:bg-white/18";
 
+/** What an agent asks to run, all of it: long ones scroll, with a scrollbar that shows there's more. */
+function AskText({ text, className = "" }: { text: string; className?: string }) {
+  return (
+    <div dir="ltr" onWheel={(e) => e.stopPropagation()}
+      className={`overflow-y-auto text-left [scrollbar-color:rgb(255_255_255/0.4)_transparent] [scrollbar-width:thin] font-mono whitespace-pre-wrap [overflow-wrap:anywhere] ${className}`}>{text}</div>
+  );
+}
+
 /** Allow / Deny for an agent's question. Deny is as easy as Allow, and the exact call is shown. */
-function AskButtons({ id, onDone, small }: { id: string; onDone?: () => void; small?: boolean }) {
+function AskButtons({ id, ask, onDone, small }: { id: string; ask: number; onDone?: () => void; small?: boolean }) {
   const [error, setError] = useState<string | null>(null);
-  const reply = (allow: boolean) => answer(id, allow).then(onDone).catch((e) => setError(String(e)));
+  const reply = (allow: boolean) => answer(id, ask, allow).then(onDone).catch((e) => setError(String(e)));
   if (error) return <span className="text-[11px] text-white/45">{error}</span>;
   const size = small ? "h-7 flex-none px-3 text-[12px]" : "";
   return (
@@ -356,12 +377,13 @@ export function DevCard({ flash, onDone }: { flash: DevFlash; onDone: () => void
       </motion.div>
       <div className="w-full min-w-0">
         <div className="truncate px-2 text-[14px] font-semibold">{flash.title}</div>
-        {flash.subtitle && (
-          <div className={`mt-1 line-clamp-3 px-1 text-[12px] [overflow-wrap:anywhere] ${flash.ask ? "rounded-lg bg-white/6 px-2 py-1.5 text-left font-mono text-white/75" : "text-white/55"}`}>{flash.subtitle}</div>
+        {flash.subtitle && (flash.ask
+          ? <AskText text={flash.subtitle} className="mt-1 max-h-36 rounded-lg bg-white/6 px-2 py-1.5 text-[12px] text-white/75" />
+          : <div className="mt-1 line-clamp-3 px-1 text-[12px] text-white/55 [overflow-wrap:anywhere]">{flash.subtitle}</div>
         )}
       </div>
       <div className="flex w-full gap-2">
-        {flash.ask ? <AskButtons id={flash.ask} onDone={onDone} /> : (
+        {flash.ask ? <AskButtons key={flash.ask.ask} {...flash.ask} onDone={onDone} /> : (
           <>
             {flash.port && <FreePortButton port={flash.port} />}
             {flash.hwnd && (
@@ -478,12 +500,14 @@ function TasksPane({ dev, setup, onSetup }: { dev: Dev; setup: Setup | null; onS
                 </span>
                 <div className="min-w-0 flex-1">
                   <div className="truncate font-mono text-[12px] text-white/90">{j.title}</div>
-                  <div className={`truncate text-[11px] ${j.ask ? "font-mono" : ""}`} style={{ color: j.state === "failed" ? RED : j.ask ? AMBER : "rgb(255 255 255 / 0.42)" }}>
-                    {j.ask ? status : [status, folder(j.cwd)].filter(Boolean).join(" · ")}
-                  </div>
+                  {j.ask ? <div style={{ color: AMBER }}><AskText text={status} className="max-h-20 pr-1 text-[11px]" /></div> : (
+                    <div className="truncate text-[11px]" style={{ color: j.state === "failed" ? RED : "rgb(255 255 255 / 0.42)" }}>
+                      {[status, folder(j.cwd)].filter(Boolean).join(" · ")}
+                    </div>
+                  )}
                 </div>
                 {j.ask ? (
-                  <span className="flex shrink-0 gap-1.5"><AskButtons id={j.id} small /></span>
+                  <span className="flex shrink-0 gap-1.5"><AskButtons key={j.ask} id={j.id} ask={j.ask} small /></span>
                 ) : j.state === "failed" && j.port ? (
                   <FreePortButton port={j.port} small />
                 ) : (
@@ -665,20 +689,21 @@ function password(length = 24) {
   return Array.from(bytes, (b) => chars[b % chars.length]).join("");
 }
 
-const TOOLS: { label: string; hint: string; make: () => string }[] = [
+// Secret ones stay out of the clipboard history, here and in Windows.
+const TOOLS: { label: string; hint: string; make: () => string; secret?: boolean }[] = [
   { label: "UUID", hint: "A new random v4 UUID", make: () => crypto.randomUUID() },
   { label: "Unix time", hint: "Seconds since 1970, now", make: () => String(Math.floor(Date.now() / 1000)) },
   { label: "Unix ms", hint: "Milliseconds since 1970, now", make: () => String(Date.now()) },
   { label: "ISO 8601", hint: "Now, in UTC", make: () => new Date().toISOString() },
-  { label: "Password", hint: "24 random characters", make: () => password() },
-  { label: "Hex secret", hint: "32 random bytes as hex", make: () => Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, "0")).join("") },
+  { label: "Password", hint: "24 random characters", make: () => password(), secret: true },
+  { label: "Hex secret", hint: "32 random bytes as hex", make: () => Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, "0")).join(""), secret: true },
 ];
 
 function ToolsPane() {
-  const [copied, setCopied] = useState<{ label: string; value: string } | null>(null);
+  const [copied, setCopied] = useState<{ label: string; value: string; secret?: boolean } | null>(null);
   const copy = (t: (typeof TOOLS)[number]) => {
     const value = t.make();
-    invoke("clipboard_write", { text: value }).then(() => setCopied({ label: t.label, value })).catch(() => {});
+    invoke("clipboard_write", { text: value, private: !!t.secret }).then(() => setCopied({ label: t.label, value, secret: t.secret })).catch(() => setCopied(null));
   };
   return (
     <div className="flex flex-col gap-2">
@@ -695,7 +720,7 @@ function ToolsPane() {
         {copied ? (
           <>
             <span style={{ color: GREEN }}><Icon name="check" size={12} /></span>
-            Copied {copied.label}: <span className="min-w-0 truncate font-mono text-white/70">{copied.label === "Password" || copied.label === "Hex secret" ? "•".repeat(12) : copied.value}</span>
+            Copied {copied.label}: <span className="min-w-0 truncate font-mono text-white/70">{copied.secret ? "•".repeat(12) : copied.value}</span>
           </>
         ) : "Click to copy a fresh one. Decoding JSON, tokens and timestamps happens in the Clipboard tab."}
       </div>

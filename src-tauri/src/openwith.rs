@@ -270,11 +270,15 @@ fn launch(path: &Path, id: &str) -> Result<(), String> {
         return Err("unknown app".into());
     }
     let dir = if path.is_dir() { path } else { path.parent().unwrap_or(path) };
+    if exe_key(&exe) == "explorer.exe" && path.is_file() {
+        return crate::platform::reveal(path);
+    }
     let mut cmd = std::process::Command::new(&exe);
     match exe_key(&exe).as_str() {
-        "wt.exe" => cmd.arg("-d").arg(dir),
+        // Not `-d <dir>`: Windows Terminal splits its arguments at `;` and runs what follows, so a
+        // folder named "x;calc" would start calc.
+        "wt.exe" => cmd.current_dir(dir).args(["-d", "."]),
         "git-bash.exe" => cmd.arg(format!("--cd={}", dir.display())),
-        "explorer.exe" if path.is_file() => cmd.arg(format!("/select,{}", path.display())),
         _ => cmd.arg(path),
     };
     cmd.spawn().map(|_| ()).map_err(|e| e.to_string())

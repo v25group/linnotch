@@ -4,6 +4,7 @@
 
 use serde::Serialize;
 use std::collections::HashSet;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::UNIX_EPOCH;
@@ -55,7 +56,9 @@ fn decode(bytes: &[u8]) -> Result<String, String> {
     if bytes.contains(&0) {
         return Err("That looks like a binary file, not text.".into());
     }
-    Ok(String::from_utf8_lossy(bytes).replace("\r\n", "\n"))
+    // Not decoded loosely: saving would then replace every é or ₹ of an older encoding with �.
+    let text = std::str::from_utf8(bytes).map_err(|_| "That file isn't UTF-8 text. Save it as UTF-8 in Notepad to edit it here.")?;
+    Ok(text.replace("\r\n", "\n"))
 }
 
 #[derive(Serialize)]
@@ -100,8 +103,11 @@ pub fn notes_list() -> Result<Vec<NoteInfo>, String> {
         .map(|e| e.path())
         .filter(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("txt")))
         .filter_map(|p| {
-            let head: Vec<u8> = std::fs::read(&p).ok()?.into_iter().take(400).collect();
-            let preview = decode(&head).ok()?.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("").chars().take(40).collect();
+            let mut head = vec![];
+            std::fs::File::open(&p).ok()?.take(400).read_to_end(&mut head).ok()?;
+            // Only a preview, and 400 bytes can end inside a character, so here loosely is fine.
+            let head = String::from_utf8_lossy(head.strip_prefix(BOM).unwrap_or(&head)).replace(['\0', '\u{FFFD}'], "");
+            let preview = head.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("").chars().take(40).collect();
             Some(NoteInfo { path: p.display().to_string(), name: p.file_stem()?.to_string_lossy().into_owned(), preview, modified: modified(&p) })
         })
         .collect();
@@ -123,12 +129,16 @@ pub fn note_write(path: String, text: String) -> Result<u64, String> {
     if text.len() as u64 > MAX {
         return Err("The note is too long (1 MB at most).".into());
     }
-    let old = std::fs::read(&path).unwrap_or_default();
+    let old = match std::fs::read(&path) {
+        Ok(old) => old,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => vec![],
+        Err(e) => return Err(e.to_string()),
+    };
     let crlf = in_notes(&path) || old.windows(2).any(|w| w == b"\r\n");
     let text = text.replace("\r\n", "\n");
     let mut bytes = if old.starts_with(BOM) { BOM.to_vec() } else { vec![] };
     bytes.extend_from_slice(if crlf { text.replace('\n', "\r\n") } else { text }.as_bytes());
-    std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
+    crate::platform::write_atomic(&path, &bytes).map_err(|e| e.to_string())?;
     Ok(modified(&path))
 }
 
@@ -148,8 +158,11 @@ pub fn note_new(stamp: String) -> Result<Note, String> {
     for n in 1.. {
         let name = if n == 1 { format!("Note {stamp}.txt") } else { format!("Note {stamp} ({n}).txt") };
         let path = dir.join(name);
-        if std::fs::OpenOptions::new().write(true).create_new(true).open(&path).is_ok() {
-            return read(&path);
+        match std::fs::OpenOptions::new().write(true).create_new(true).open(&path) {
+            Ok(_) => return read(&path),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            // Read-only folder, full disk...: another name won't help, and trying them all never ends.
+            Err(e) => return Err(format!("couldn't create a note: {e}")),
         }
     }
     unreachable!()
@@ -195,6 +208,7 @@ mod tests {
     fn text_is_decoded_and_binary_refused() {
         assert_eq!(decode(b"\xEF\xBB\xBFone\r\ntwo").unwrap(), "one\ntwo");
         assert!(decode(b"PK\x03\x04\x00\x00").is_err());
+        assert!(decode(b"caf\xE9").is_err(), "an ANSI file isn't opened, so saving can't garble it");
     }
 
     #[test]
