@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **The resting notch makes room.** It shrinks when the mouse comes near and opens only when you're really on it. Before, it opened from up to twice its width away, on top of the tabs and buttons next to it.
 - **Allow / Deny is safer.** The island shows the whole command Claude Code wants to run, not just the start of it, with hidden characters spelled out. Commands too long to show go to the terminal. A late click can no longer answer the next question by accident, and tools from MCP servers show everything they were given.
 - **Your files are left alone when they can't be read.** Setting up the `notch` command could replace your PATH, and turning on "Watch long commands" or connecting Claude Code could overwrite a profile or settings file, if reading it failed first. Hooks of your own that share an entry with linnotch's now survive too.
 - **Notes:** what you type while a note is being saved is no longer lost, a deleted note stays deleted, and a note's text can't end up in another one. Text files that aren't UTF-8 are refused instead of being garbled by the first save.

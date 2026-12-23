@@ -40,8 +40,10 @@ type Stage =
 // The resting notch fits its content (Kit plus what's going on); this is its height, and the
 // width popups and the drop hint start from.
 const COLLAPSED = { width: 406, height: 34 };
-// The resting pill is small, but the area that opens it on hover stays comfortably wide.
-const REST_HOVER_WIDTH = 180;
+// At rest the notch sits over other apps' title bars and tabs. A cursor coming near makes it shrink
+// out of the way, and only being on that smaller notch opens it. It stays attached to the top edge.
+const NEAR = 40; // how close counts, in px around the notch
+const NEAR_SCALE = 0.35; // about 12px high: title bars and tabs under it stay usable
 const TRAY_GAP = 8;
 const TRAY_WIDTH = 488; // notch width + the row's 4px side padding
 // Panel widths per view; heights come from measuring the content.
@@ -374,6 +376,9 @@ export default function App() {
   // A text file dropped on the notes tile, for the Notes tab to open.
   const [noteToOpen, setNoteToOpen] = useState<{ path: string; nonce: number } | null>(null);
   const [over, setOver] = useState(false);
+  // The cursor is close to the resting notch. Rust reports it from the notch's centre (17px down).
+  const [near, setNear] = useState(false);
+  const isNear = useRef((_x: number, _y: number): boolean => false);
   // Hovering a notification or screenshot pop-up holds it open as a card with its actions.
   const [held, setHeld] = useState<Flash | null>(null);
   // Only the cursor itself does this: a shortcut opening the island goes to its tab instead.
@@ -435,6 +440,7 @@ export default function App() {
     const unlisten = [
       listen<boolean>("hover", (e) => setHovered(e.payload)),
       listen<boolean>("over", (e) => setOver(e.payload)),
+      listen<[number, number]>("cursor", ({ payload: [x, y] }) => setNear(isNear.current(x, y))),
       listen<string>("shortcut", (e) => onShortcut.current(e.payload)),
       listen<boolean>("hidden", (e) => setHidden(e.payload)),
       listen<number>("progress", (e) => setStage((s) => (s.kind === "converting" ? { ...s, progress: e.payload } : s))),
@@ -518,8 +524,10 @@ export default function App() {
   const tray = stage.kind === "ready" && stage.info.presets.length > 0 ? stage : null;
   // The open hover view gets the floating dock underneath instead.
   const dock = view === "hint" && !dragging;
-  const hitHeight = size.height + ((tray || dock) && trayHeight ? TRAY_GAP + trayHeight : 0);
-  const hitWidth = tray ? Math.max(size.width, TRAY_WIDTH) : view === "collapsed" ? Math.max(size.width, REST_HOVER_WIDTH) : size.width;
+  const atRest = view === "collapsed";
+  isNear.current = (x, y) => Math.abs(x) < (restWidth || 76) / 2 + NEAR && y < COLLAPSED.height / 2 + NEAR;
+  const hitHeight = size.height * (atRest ? NEAR_SCALE : 1) + ((tray || dock) && trayHeight ? TRAY_GAP + trayHeight : 0);
+  const hitWidth = tray ? Math.max(size.width, TRAY_WIDTH) : atRest ? size.width * NEAR_SCALE : size.width;
   // While the cursor is on the open island, the area that catches it never shrinks: switching to
   // a shorter tab would otherwise pull the dock out from under the cursor and close the island.
   const peak = useRef({ width: 0, height: 0 });
@@ -542,7 +550,8 @@ export default function App() {
     <TooltipLayer active={over}>
     <div className="flex flex-col items-center" style={{ gap: TRAY_GAP }}>
       {/* The notch hangs from the top edge of the screen: square top, rounded bottom, curved ears. */}
-      <motion.div className="relative" initial={false} animate={{ opacity: hidden ? 0 : 1 }}>
+      <motion.div className="relative" style={{ transformOrigin: "50% 0%" }} initial={false}
+        animate={{ opacity: hidden ? 0 : 1, scale: atRest && near ? NEAR_SCALE : 1 }} transition={{ scale: spring }}>
         <Ear side="left" />
         <Ear side="right" />
       <motion.div
