@@ -2,7 +2,7 @@
 
 **A Dynamic Island for Windows.** linnotch sits at the top of your screen. It shows what's playing, your notifications, timers and more, and opens into a panel of everyday tools with a click.
 
-> **This is a beta (0.1.0-beta.1).** It works well day to day; a few rough edges may remain. Please [report anything odd](https://github.com/v25group/linnotch/issues).
+Found a problem or have an idea? [Tell us](https://github.com/v25group/linnotch/issues).
 
 Made by [V25Group](https://www.v25group.com/) (Venticinque Aeyon Groupe).
 
@@ -73,9 +73,9 @@ If another app already uses one of these, linnotch skips that one and the rest s
 
 ## Install
 
-1. Download **`linnotch-0.1.0-beta.1-setup.exe`** from [Releases](https://github.com/v25group/linnotch/releases).
+1. Download **`linnotch-1.0.0-setup.exe`** from [Releases](https://github.com/v25group/linnotch/releases).
 2. Run it. It installs for your user only, with no admin rights needed.
-3. **Windows SmartScreen** may say "Windows protected your PC", because this beta isn't code-signed yet. Click **More info → Run anyway**.
+3. **Windows SmartScreen** may say "Windows protected your PC", because linnotch isn't code-signed yet. Click **More info → Run anyway**.
 
 The installer can start linnotch when you sign in, and installs Microsoft Edge WebView2 if your PC doesn't have it (Windows 11 already does).
 

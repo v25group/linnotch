@@ -3,10 +3,10 @@
 ; can start linnotch at sign-in, and installs WebView2 if it's missing.
 
 #ifndef AppVersion
-  #define AppVersion "0.1.0-beta.1"
+  #define AppVersion "1.0.0"
 #endif
 #ifndef FileVersion
-  #define FileVersion "0.1.0.101"
+  #define FileVersion "1.0.0.999"
 #endif
 #define AppName "linnotch"
 #define AppExe "linnotch.exe"
@@ -77,6 +77,9 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopico
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "{#AppName}"; ValueData: """{app}\{#AppExe}"""; Tasks: startup; Flags: uninsdeletevalue
 
 [Run]
+; Stopping linnotch during an upgrade also stops the guard that brings the Windows taskbar back, so
+; it's brought back here, in case linnotch isn't started again.
+Filename: "{app}\{#AppExe}"; Parameters: "--restore-taskbar"; Flags: runhidden waituntilterminated
 Filename: "{app}\{#AppExe}"; Description: "Start linnotch now"; Flags: nowait postinstall skipifsilent
 ; The in-app updater (src-tauri/src/update.rs) installs silently with /UPDATE: start the new version.
 Filename: "{app}\{#AppExe}"; Flags: nowait; Check: IsUpdate

@@ -8,7 +8,7 @@ Please include what you found, how to reproduce it, and which version you used. 
 
 ## Supported versions
 
-During the alpha, only the latest release gets fixes.
+Only the latest release gets fixes. linnotch updates itself, unless you turned that off in Settings → About.
 
 ## What linnotch does on your PC
 

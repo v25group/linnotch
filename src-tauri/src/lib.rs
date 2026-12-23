@@ -323,6 +323,12 @@ pub fn run() {
         platform::set_start_with_windows(false);
         return;
     }
+    // The installer runs this after stopping linnotch: with the dock on, the taskbar was hidden.
+    #[cfg(windows)]
+    if std::env::args().any(|a| a == "--restore-taskbar") {
+        taskbar::restore();
+        return;
+    }
     #[cfg(windows)]
     if !platform::first_instance() {
         return;

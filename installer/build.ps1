@@ -36,7 +36,9 @@ $hash = (Get-FileHash $setup -Algorithm SHA256).Hash
 # Upload the .sig next to the setup on the GitHub release. Override the key path with LINNOTCH_SIGNING_KEY.
 $key = if ($env:LINNOTCH_SIGNING_KEY) { $env:LINNOTCH_SIGNING_KEY } else { "$env:USERPROFILE\.tauri\linnotch.key" }
 if (-not (Test-Path $key)) { throw "Signing key not found at $key; updates can't be published without it" }
-npx tauri signer sign -f $key "--password=$env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD" $setup.FullName
+# Not through npx: npm prints the whole command, password included.
+$tauri = "$root\node_modules\@tauri-apps\cli\tauri.js"
+node $tauri signer sign -f $key "--password=$env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD" $setup.FullName
 if ($LASTEXITCODE) { throw "signing the setup failed" }
 Write-Host "Done: $($setup.FullName) ($([math]::Round($setup.Length / 1MB, 1)) MB)" -ForegroundColor Green
 Write-Host "SHA-256: $hash"
