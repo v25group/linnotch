@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Desktop dock (beta):** small rounded tiles in place of the Windows taskbar. Turn it on in **Settings → Dock**, with light tiles, dark ones, or the same as Windows. Start, search, task view and your apps are in the middle, beginning with the ones pinned to your taskbar. Keyboard language, network, volume, battery and the clock stay in the right corner. Click to open, switch or minimise; right-click to keep an app in the dock or close it. It slides away for windows that need the space and comes back from the bottom edge. Your taskbar always comes back: when you turn the dock off, quit, or if linnotch crashes.
 - **The resting notch makes room.** It shrinks when the mouse comes near and opens only when you're really on it. Before, it opened from up to twice its width away, on top of the tabs and buttons next to it.
 - **Allow / Deny is safer.** The island shows the whole command Claude Code wants to run, not just the start of it, with hidden characters spelled out. Commands too long to show go to the terminal. A late click can no longer answer the next question by accident, and tools from MCP servers show everything they were given.
 - **Your files are left alone when they can't be read.** Setting up the `notch` command could replace your PATH, and turning on "Watch long commands" or connecting Claude Code could overwrite a profile or settings file, if reading it failed first. Hooks of your own that share an entry with linnotch's now survive too.

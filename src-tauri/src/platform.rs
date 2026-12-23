@@ -15,7 +15,10 @@ fn update_ex_style(hwnd: isize, add: u32, remove: u32) {
     let h = HWND(hwnd as *mut _);
     unsafe {
         let style = GetWindowLongPtrW(h, GWL_EXSTYLE) as u32;
-        SetWindowLongPtrW(h, GWL_EXSTYLE, ((style | add) & !remove) as isize);
+        let wanted = (style | add) & !remove;
+        if wanted != style {
+            SetWindowLongPtrW(h, GWL_EXSTYLE, wanted as isize);
+        }
     }
 }
 
@@ -175,9 +178,23 @@ pub fn clipboard_is_private() -> bool {
 static LAST_OTHER_WINDOW: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
 
 pub fn remember_foreground(foreground: isize, island: isize) {
-    if foreground != 0 && foreground != island {
+    // The desktop dock is ours too, so its process is what counts.
+    if foreground != 0 && foreground != island && !same_app(foreground, island) {
         LAST_OTHER_WINDOW.store(foreground, std::sync::atomic::Ordering::Relaxed);
     }
+}
+
+pub fn last_other_window() -> isize {
+    LAST_OTHER_WINDOW.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Presses keys together, as a shortcut: all down in order, then up again.
+pub fn press(keys: &[windows::Win32::UI::Input::KeyboardAndMouse::VIRTUAL_KEY]) -> Result<(), String> {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput};
+    let key = |vk, flags| INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: vk, dwFlags: flags, ..Default::default() } } };
+    let all: Vec<INPUT> = keys.iter().map(|k| key(*k, KEYBD_EVENT_FLAGS(0))).chain(keys.iter().rev().map(|k| key(*k, KEYEVENTF_KEYUP))).collect();
+    let sent = unsafe { SendInput(&all, size_of::<INPUT>() as i32) };
+    if sent as usize == all.len() { Ok(()) } else { Err("Windows didn't take the keys".into()) }
 }
 
 /// Whether two windows belong to the same process (an app's dialog counts as the app).

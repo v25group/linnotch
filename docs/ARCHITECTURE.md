@@ -14,6 +14,7 @@ linnotch/
 │   ├── components/           Shared pieces: icons (Hugeicons), tooltips
 │   ├── lib/                  Small helpers: storage (localStorage that never throws)
 │   ├── island/               The resting notch and its pop-ups (battery, volume, notifications…)
+│   ├── dock/                 The desktop dock, a second window (main.tsx picks the page by window)
 │   └── features/             One folder per tab or feature
 │       ├── music/            Now playing, local library + player, radio
 │       ├── today/            Weather, quick toggles
@@ -43,6 +44,8 @@ linnotch/
 │   ├── src/notes.rs          Notes files
 │   ├── src/focus.rs          Focus sessions: keeps other apps out of the way
 │   ├── src/pins.rs           Bookshelf pins
+│   ├── src/dock.rs           Desktop dock: open windows, clicks, when it's out of the way
+│   ├── src/taskbar.rs        Hides the Windows taskbar for the dock, and the guard that brings it back
 │   ├── src/dev.rs            Developer tab: local endpoint, ports, Docker, GitHub, setup and cleanup
 │   ├── src/update.rs         Signed updates from GitHub releases
 │   ├── src/bin/notch.rs      The `notch` command (a separate small console program)
@@ -75,4 +78,6 @@ npm test                              # TypeScript, the parser self-checks and t
 9. **Always-on-top is re-asserted** on every foreground change and once a second (not during fullscreen apps). `alwaysOnTop` alone lets newly opened apps end up above the island.
 10. **Only one linnotch runs at a time** (the named mutex `Local\linnotch.island`). A dev build and an installed copy can't run together; quit one from the tray first.
 11. **An unreadable file isn't an empty one.** Before changing something of the user's (PATH, shell profiles, Claude's settings, notes), read it with an error for anything but "not found", and write with `platform::write_atomic`. Otherwise one failed read wipes it.
-12. **Never shorten what Allow / Deny shows.** A question is shown whole or handed to the terminal, and every answer carries the number of the question it's for.
+12. **The Windows taskbar must always come back.** Save the user's setting to a file before touching it, hide it only once the dock's page is running, and leave the guard process (`--taskbar-guard`) detached, so killing linnotch and its children doesn't stop it.
+13. **tao drops click-through** when it creates, sizes or moves a window. Set it again afterwards, or the invisible part of the window blocks clicks.
+14. **Never shorten what Allow / Deny shows.** A question is shown whole or handed to the terminal, and every answer carries the number of the question it's for.

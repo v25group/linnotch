@@ -122,6 +122,17 @@ pub(crate) fn app_icon(aumid: &str) -> Option<String> {
     })
 }
 
+/// The name and icon Start shows for an app id.
+pub(crate) fn app_look(aumid: &str) -> (Option<String>, Option<String>) {
+    use windows::Win32::UI::Shell::SIGDN_NORMALDISPLAY;
+    let id = aumid.to_string();
+    let name = sta(move || unsafe {
+        let item: IShellItem = SHCreateItemInKnownFolder(&FOLDERID_AppsFolder, KF_FLAG_DEFAULT, &HSTRING::from(id)).ok()?;
+        item.GetDisplayName(SIGDN_NORMALDISPLAY).ok().map(take)
+    });
+    (name.filter(|n| !n.is_empty()), app_icon(aumid))
+}
+
 /// The icon Explorer shows for a file, folder, app or shortcut, as a PNG data: URL. With `preview`,
 /// its thumbnail instead where Windows has one (a photo, a video frame, a song's album art),
 /// falling back to the icon.
@@ -129,7 +140,7 @@ pub(crate) fn path_image(path: &str, preview: bool) -> Option<String> {
     let path = path.to_string();
     sta(move || unsafe {
         let item: IShellItemImageFactory = SHCreateItemFromParsingName(&HSTRING::from(path), None).ok()?;
-        let (size, flags) = if preview { (128, SIIGBF_RESIZETOFIT) } else { (64, SIIGBF_ICONONLY) };
+        let (size, flags) = if preview { (128, SIIGBF_RESIZETOFIT) } else { (96, SIIGBF_ICONONLY) };
         let bitmap = item.GetImage(SIZE { cx: size, cy: size }, flags).ok()?;
         let png = bitmap_png(bitmap, true);
         let _ = DeleteObject(bitmap.into());

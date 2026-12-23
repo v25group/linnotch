@@ -27,7 +27,17 @@ Made by [V25Group](https://www.v25group.com/) (Venticinque Aeyon Groupe).
 | **Screenshots** | Recent screenshots: drag them into any app, copy, or open. |
 | **Bookshelf** | Apps, folders and files you pin, opened in one click. Hidden at first: add it in Settings → Tabs. |
 | **Developer** | See below. Off on a new install: turn it on in Settings → Tabs. |
-| **Settings** | **About**: version, updates (install now, or automatically), and **Look** (Kit the fox, or just Kit's eyes following your mouse). **Shortcuts**: every keyboard shortcut. **Tabs**: choose which tabs the dock shows (at least 4), or open a hidden one. |
+| **Settings** | **About**: version, updates (install now, or automatically), and **Look** (Kit the fox, or just Kit's eyes following your mouse). **Shortcuts**: every keyboard shortcut. **Tabs**: choose which tabs the dock shows (at least 4), or open a hidden one. **Dock**: the desktop dock. |
+
+### Desktop dock (beta)
+
+Small rounded tiles at the bottom of your main screen, in place of the Windows taskbar. Off at first: turn it on in **Settings → Dock**, where you also pick light tiles, dark ones, or the same as Windows.
+
+- Starts with the apps pinned to your taskbar. Right-click an app to keep it in the dock, remove it, or close it.
+- Click an app to open it, bring it to the front, or minimise it. Clicking an app with several windows goes round them.
+- A window that needs the space hides the dock. Touch the bottom edge of the screen to get it back.
+- The right corner has the keyboard language (click to switch), Wi-Fi, volume and battery (click for quick settings, scroll to change the volume) and the clock (click for notifications and the calendar). The arrow shows the Windows taskbar, with other apps' tray icons, for a moment.
+- Your taskbar comes back when you turn the dock off or quit linnotch, even if it crashes. On other screens, the Windows taskbar stays and hides itself.
 
 **Drag a file onto the notch** to open it with any app. Songs can play right in linnotch, and text files open as notes. **Hold Shift while dragging** to convert audio, video or images to another format (needs FFmpeg). **Hold Ctrl while dragging** to pin apps, folders or files to the Bookshelf.
 

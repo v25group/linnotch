@@ -10,6 +10,7 @@ import { Icon, type IconName } from "../../components/icons";
 import { useTip } from "../../components/tooltip";
 import { load, save } from "../../lib/storage";
 import { ShortcutsView } from "./shortcuts";
+import { DockPanel, type DesktopDock } from "./dock";
 import { Switch, TabsPanel, type DockTabs, type HoverTab } from "./tabs";
 import logo from "../../assets/linnotch.png";
 import { Fox, Kit, KitEyes, type Skin, type useSkin } from "../../island/kit";
@@ -226,11 +227,11 @@ function AboutPane({ updater, skin }: { updater: Updater; skin: ReturnType<typeo
   );
 }
 
-type Pane = "about" | "shortcuts" | "tabs";
-const PANES: { id: Pane; label: string }[] = [{ id: "about", label: "About" }, { id: "shortcuts", label: "Shortcuts" }, { id: "tabs", label: "Tabs" }];
+type Pane = "about" | "shortcuts" | "tabs" | "dock";
+const PANES: { id: Pane; label: string }[] = [{ id: "about", label: "About" }, { id: "shortcuts", label: "Shortcuts" }, { id: "tabs", label: "Tabs" }, { id: "dock", label: "Dock" }];
 
-export function SettingsView({ updater, skin, tabs, onOpenTab }: {
-  updater: Updater; skin: ReturnType<typeof useSkin>; tabs: DockTabs; onOpenTab: (id: HoverTab) => void;
+export function SettingsView({ updater, skin, tabs, dock, onOpenTab }: {
+  updater: Updater; skin: ReturnType<typeof useSkin>; tabs: DockTabs; dock: DesktopDock; onOpenTab: (id: HoverTab) => void;
 }) {
   const [pane, setPane] = useState<Pane>("about");
   const ready = updater.status.kind === "available";
@@ -247,7 +248,7 @@ export function SettingsView({ updater, skin, tabs, onOpenTab }: {
           </button>
         ))}
       </div>
-      {pane === "about" ? <AboutPane updater={updater} skin={skin} /> : pane === "shortcuts" ? <ShortcutsView /> : <TabsPanel tabs={tabs} onOpen={onOpenTab} />}
+      {pane === "about" ? <AboutPane updater={updater} skin={skin} /> : pane === "shortcuts" ? <ShortcutsView /> : pane === "dock" ? <DockPanel dock={dock} /> : <TabsPanel tabs={tabs} onOpen={onOpenTab} />}
     </div>
   );
 }

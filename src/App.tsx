@@ -19,6 +19,7 @@ import { TodayView, useDnd } from "./features/today/toggles";
 import { DOCK, useDockTabs, type DockTabs, type HoverTab } from "./features/settings/tabs";
 import { PinDropView, PinsView, usePins } from "./features/pins/pins";
 import { SkinContext, useSkin } from "./island/kit";
+import { useDesktopDock } from "./features/settings/dock";
 import { useWeather } from "./features/today/weather";
 import { NotificationsView } from "./features/notifications/notifications";
 import { DevCard, DevChip, DevFlashView, DevView, useDev, useDevEnabled, useGitHub, useMeters } from "./features/developer/dev";
@@ -315,6 +316,7 @@ export default function App() {
   const clips = useClipboard();
   const devTab = useDevEnabled();
   const dockTabs = useDockTabs(devTab);
+  const desktopDock = useDesktopDock();
   const pins = usePins();
   const skin = useSkin();
   const [ctrl, setCtrl] = useState(false);
@@ -640,7 +642,7 @@ export default function App() {
                     {tab === "pins" && <PinsView pins={pins} />}
                     {tab === "notes" && <NotesView open={noteToOpen} onOpened={() => setNoteToOpen(null)} />}
                     {tab === "dev" && <DevView dev={dev} github={github} meters={meters} />}
-                    {tab === "settings" && <SettingsView updater={updater} skin={skin} tabs={dockTabs} onOpenTab={setTab} />}
+                    {tab === "settings" && <SettingsView updater={updater} skin={skin} tabs={dockTabs} dock={desktopDock} onOpenTab={setTab} />}
                   </motion.div>
                 </AnimatePresence>
               </div>

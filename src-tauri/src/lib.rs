@@ -4,6 +4,8 @@ mod convert;
 #[cfg(windows)]
 mod dev;
 #[cfg(windows)]
+mod dock;
+#[cfg(windows)]
 mod downloads;
 #[cfg(windows)]
 mod focus;
@@ -17,6 +19,8 @@ mod openwith;
 mod radio;
 #[cfg(windows)]
 mod screenshots;
+#[cfg(windows)]
+mod taskbar;
 #[cfg(windows)]
 mod toggles;
 #[cfg(windows)]
@@ -143,6 +147,7 @@ fn watch(window: WebviewWindow, hwnd: isize, mut origin: PhysicalPosition<i32>, 
             if moves > 0 {
                 moves -= 1;
                 let _ = window.set_position(origin);
+                platform::set_click_through(hwnd, click_through); // tao may drop it when moving
             }
         }
         let now_hidden = platform::fullscreen_app_running();
@@ -297,9 +302,15 @@ fn shortcut(code: Code) -> Shortcut {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Waits for another linnotch to end, to bring the Windows taskbar back (see taskbar.rs).
+    #[cfg(windows)]
+    if taskbar::run_guard() {
+        return;
+    }
     // The uninstaller runs `linnotch.exe --cleanup` to undo what the Developer tab set up.
     #[cfg(windows)]
     if std::env::args().any(|a| a == "--cleanup") {
+        taskbar::restore();
         dev::cleanup();
         platform::set_start_with_windows(false);
         return;
@@ -308,6 +319,9 @@ pub fn run() {
     if !platform::first_instance() {
         return;
     }
+    // Left hidden by a linnotch that couldn't put it back (a power cut). The dock hides it again if it's on.
+    #[cfg(windows)]
+    taskbar::restore();
     // Started from inside VS Code (its terminal, an extension) the island inherits
     // ELECTRON_RUN_AS_NODE=1 and VS Code's own variables; anything it launches would inherit them
     // too, and Electron apps (VS Code, Cursor...) then start as plain Node and exit at once.
@@ -378,9 +392,16 @@ pub fn run() {
             downloads::open_download, toggles::toggles, toggles::set_toggle, toggles::open_notification_center, openwith::apps_for, openwith::open_with, radio::radio_watch, radio::radio_stop,
             dev::focus_window, dev::ports, dev::stop_port, dev::open_url, dev::meters, dev::github, dev::dev_setup, dev::install_cli, dev::connect_claude, clipboard::clipboard_write,
             dev::answer_ask, dev::free_port, dev::containers, dev::stop_container, dev::shell_watch, notes::notes_list, notes::note_read, notes::note_write, notes::note_new, notes::note_import, notes::note_delete, notes::note_open, update::update_check, update::update_install,
-            focus::focus_apps, focus::focus_app, focus::focus_set, focus::focus_clear, pins::pin_info, pins::pin_open, startup_get, startup_set])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+            focus::focus_apps, focus::focus_app, focus::focus_set, focus::focus_clear, pins::pin_info, pins::pin_open, startup_get, startup_set,
+            dock::dock_set, dock::dock_alive, dock::dock_size, dock::dock_defaults, dock::dock_open, dock::dock_click, dock::dock_close, dock::dock_key, dock::dock_taskbar, dock::dock_bin_icon, dock::dock_bin_open])
+        .build(tauri::generate_context!())
+        .expect("error while running tauri application")
+        .run(|_, event| {
+            if let tauri::RunEvent::Exit = event {
+                #[cfg(windows)]
+                taskbar::restore();
+            }
+        });
 }
 
 #[cfg(test)]
