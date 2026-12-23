@@ -81,9 +81,34 @@ pub fn peek() {
     show(true);
 }
 
+fn put(left: i32, top: i32) {
+    use windows::Win32::UI::WindowsAndMessaging::{SWP_NOACTIVATE, SWP_NOSENDCHANGING, SWP_NOSIZE, SWP_NOZORDER, SetWindowPos};
+    if let Some(bar) = window() {
+        let _ = unsafe { SetWindowPos(bar, None, left, top, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOSENDCHANGING) };
+    }
+}
+
+/// Moves the hidden taskbar, so that a menu opened from it (winmenu.rs) appears in the right place.
+pub fn align(left: i32, top: i32) {
+    put(left, top);
+}
+
+/// Back along the bottom of the main monitor.
+pub fn align_home() {
+    use windows::Win32::Foundation::RECT;
+    use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, GetWindowRect, SM_CYSCREEN};
+    let Some(bar) = window() else { return };
+    let mut r = RECT::default();
+    // The main monitor starts at 0,0.
+    if unsafe { GetWindowRect(bar, &mut r) }.is_ok() && r.left != 0 {
+        put(0, unsafe { GetSystemMetrics(SM_CYSCREEN) } - (r.bottom - r.top));
+    }
+}
+
 /// Puts the taskbar back the way the user had it. Does nothing if we didn't hide it.
 pub fn restore() {
     let Some(saved) = saved() else { return };
+    align_home(); // linnotch may have ended with a menu open
     show(true);
     state(ABM_SETSTATE, if saved.autohide { ABS_AUTOHIDE } else { 0 });
     let _ = std::fs::remove_file(file());

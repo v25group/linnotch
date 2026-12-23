@@ -149,7 +149,7 @@ pub(crate) fn path_image(path: &str, preview: bool) -> Option<String> {
 }
 
 /// A 32-bit bitmap -> PNG data: URL. Shell images come with premultiplied alpha, icons without.
-fn bitmap_png(bitmap: HBITMAP, premultiplied: bool) -> Option<String> {
+pub(crate) fn bitmap_png(bitmap: HBITMAP, premultiplied: bool) -> Option<String> {
     unsafe {
         let dc = CreateCompatibleDC(None);
         let mut bmi = BITMAPINFO { bmiHeader: BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32, ..Default::default() }, ..Default::default() };

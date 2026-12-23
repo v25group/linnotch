@@ -30,6 +30,8 @@ mod platform;
 mod system;
 #[cfg(windows)]
 mod update;
+#[cfg(windows)]
+mod winmenu;
 
 use serde::Serialize;
 use std::path::PathBuf;
@@ -393,7 +395,7 @@ pub fn run() {
             dev::focus_window, dev::ports, dev::stop_port, dev::open_url, dev::meters, dev::github, dev::dev_setup, dev::install_cli, dev::connect_claude, clipboard::clipboard_write,
             dev::answer_ask, dev::free_port, dev::containers, dev::stop_container, dev::shell_watch, notes::notes_list, notes::note_read, notes::note_write, notes::note_new, notes::note_import, notes::note_delete, notes::note_open, update::update_check, update::update_install,
             focus::focus_apps, focus::focus_app, focus::focus_set, focus::focus_clear, pins::pin_info, pins::pin_open, startup_get, startup_set,
-            dock::dock_set, dock::dock_alive, dock::dock_size, dock::dock_defaults, dock::dock_open, dock::dock_click, dock::dock_close, dock::dock_key, dock::dock_taskbar, dock::dock_bin_icon, dock::dock_bin_open])
+            dock::dock_set, dock::dock_alive, dock::dock_size, dock::dock_refresh, dock::dock_open, dock::dock_click, dock::dock_show, dock::dock_shut, dock::dock_windows, dock::dock_panel, dock::dock_menu, dock::dock_close, dock::dock_key, dock::dock_taskbar, dock::dock_bin_icon, dock::dock_bin_open])
         .build(tauri::generate_context!())
         .expect("error while running tauri application")
         .run(|_, event| {

@@ -45,6 +45,7 @@ linnotch/
 │   ├── src/focus.rs          Focus sessions: keeps other apps out of the way
 │   ├── src/pins.rs           Bookshelf pins
 │   ├── src/dock.rs           Desktop dock: open windows, clicks, when it's out of the way
+│   ├── src/winmenu.rs        Windows' own menus and tray panel for the dock, opened from the hidden taskbar
 │   ├── src/taskbar.rs        Hides the Windows taskbar for the dock, and the guard that brings it back
 │   ├── src/dev.rs            Developer tab: local endpoint, ports, Docker, GitHub, setup and cleanup
 │   ├── src/update.rs         Signed updates from GitHub releases
@@ -81,3 +82,4 @@ npm test                              # TypeScript, the parser self-checks and t
 12. **The Windows taskbar must always come back.** Save the user's setting to a file before touching it, hide it only once the dock's page is running, and leave the guard process (`--taskbar-guard`) detached, so killing linnotch and its children doesn't stop it.
 13. **tao drops click-through** when it creates, sizes or moves a window. Set it again afterwards, or the invisible part of the window blocks clicks.
 14. **Never shorten what Allow / Deny shows.** A question is shown whole or handed to the terminal, and every answer carries the number of the question it's for.
+15. **Menus come from the hidden taskbar** (winmenu.rs), so the bar has to be in place and still before one opens; `line_up` waits for that. `align_home` puts it back, and `taskbar::restore` calls it too, for when linnotch ends with a menu open.

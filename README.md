@@ -31,12 +31,13 @@ Made by [V25Group](https://www.v25group.com/) (Venticinque Aeyon Groupe).
 
 ### Desktop dock (beta)
 
-Small rounded tiles at the bottom of your main screen, in place of the Windows taskbar. Off at first: turn it on in **Settings → Dock**, where you also pick light tiles, dark ones, or the same as Windows.
+Small rounded tiles at the bottom of your main screen, in place of the Windows taskbar. Off at first: turn it on in **Settings → Dock**, where you also pick the tiles: Auto (follows the system's light or dark mode), Light or Dark.
 
-- Starts with the apps pinned to your taskbar. Right-click an app to keep it in the dock, remove it, or close it.
-- Click an app to open it, bring it to the front, or minimise it. Clicking an app with several windows goes round them.
+- Shows the apps pinned to your Windows taskbar, in the same order, and follows when you change them there. Search and task view show only if your taskbar has them; the Recycle Bin is a switch in Settings.
+- Click an app to open it, bring it to the front, or minimise it. With several windows open, a click shows them to choose from; resting the mouse on an app does too. Middle-click or Shift + click opens another window.
+- Right-click an app for its Windows menu: recent files, tasks, pin or unpin, close. Start, network, volume, battery and the clock have theirs too. Right-click the arrow for Task Manager, taskbar settings, the real taskbar, or to turn the dock off.
 - A window that needs the space hides the dock. Touch the bottom edge of the screen to get it back.
-- The right corner has the keyboard language (click to switch), Wi-Fi, volume and battery (click for quick settings, scroll to change the volume) and the clock (click for notifications and the calendar). The arrow shows the Windows taskbar, with other apps' tray icons, for a moment.
+- The right corner has Wi-Fi, volume and battery (click for quick settings, scroll to change the volume) and the clock (click for notifications and the calendar). The arrow opens the hidden tray icons. Icons set to always show, and the keyboard language, stay on the Windows taskbar: right-click the arrow → **Show Windows taskbar**, or switch language with Win + Space.
 - Your taskbar comes back when you turn the dock off or quit linnotch, even if it crashes. On other screens, the Windows taskbar stays and hides itself.
 
 **Drag a file onto the notch** to open it with any app. Songs can play right in linnotch, and text files open as notes. **Hold Shift while dragging** to convert audio, video or images to another format (needs FFmpeg). **Hold Ctrl while dragging** to pin apps, folders or files to the Bookshelf.

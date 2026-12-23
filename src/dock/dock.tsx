@@ -1,65 +1,56 @@
 // The desktop dock (src-tauri/src/dock.rs): small tiles along the bottom of the screen. Start, search
-// and your apps in the middle; in the right corner language, network, sound, battery and the clock.
+// and your apps in the middle; in the right corner network, sound, battery and the clock.
 // It has a window of its own, so it doesn't share state with the island.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { AnimatePresence, motion } from "motion/react";
 import { Icon } from "../components/icons";
-import { load, save } from "../lib/storage";
-import { LOOK_KEY, storedLook } from "../features/settings/dock";
+import { BIN_KEY, LOOK_KEY, storedBin, storedLook } from "../features/settings/dock";
 
 type App = { key: string; name: string; icon: string | null; windows: number; active: boolean };
-type Pin = Pick<App, "key" | "name" | "icon">;
+type Preview = { window: number; title: string; image: string | null };
+type Taskbar = { pins: App[]; search: boolean; tasks: boolean };
 type Battery = { percent: number; plugged: boolean } | null;
 type Volume = { percent: number; muted: boolean };
-type Status = { language: string; region: string; network: "wifi" | "wired" | "none"; bars: number };
+type Status = { network: "wifi" | "wired" | "none"; bars: number };
 
-const PINS_KEY = "dock.pins";
 const TILE = 36; // px; smaller when many apps are open
 const GAP = 5;
 const MARGIN = 7; // between the tiles and the screen's edges
 const LIFT = 10; // room above for a tile lifted by the mouse
-const MENU_ROOM = 190; // px above the dock that catch the mouse while a menu is open
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 const run = (command: string, args?: Record<string, unknown>) => invoke(command, args).catch(() => {});
 
-function storedPins(): Pin[] | null {
-  try {
-    const list = JSON.parse(load(PINS_KEY) ?? "null");
-    return Array.isArray(list) ? list : null;
-  } catch {
-    return null;
-  }
-}
-
-/** Pinned apps in their order, then the other open ones as they opened. */
+/** The Windows taskbar's pinned apps in its order, then the other open ones. */
 function useApps() {
   const [open, setOpen] = useState<App[]>([]);
-  const [pins, setPins] = useState<Pin[]>(() => storedPins() ?? []);
+  const [bar, setBar] = useState<Taskbar>({ pins: [], search: false, tasks: false });
   useEffect(() => {
-    const off = listen<App[]>("dock-apps", (e) => setOpen(e.payload));
-    // A new dock starts with what's pinned to the Windows taskbar.
-    if (!storedPins()) invoke<App[]>("dock_defaults").then((apps) => keep(apps)).catch(() => {});
-    return () => void off.then((f) => f());
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    const offs = [listen<App[]>("dock-apps", (e) => setOpen(e.payload)), listen<Taskbar>("dock-taskbar", (e) => setBar(e.payload))];
+    Promise.all(offs).then(() => run("dock_refresh"));
+    return () => offs.forEach((off) => off.then((f) => f()));
   }, []);
-  const keep = (list: Pin[]) => {
-    const next = list.map(({ key, name, icon }) => ({ key, name, icon }));
-    save(PINS_KEY, JSON.stringify(next));
-    setPins(next);
-  };
-  const pinned = (app: Pin) => pins.some((p) => same(p.key, app.key));
-  const apps: App[] = [
-    ...pins.map((p) => open.find((a) => same(a.key, p.key)) ?? { ...p, windows: 0, active: false }),
-    ...open.filter((a) => !pinned(a)),
+  const apps = [
+    ...bar.pins.map((p) => open.find((a) => same(a.key, p.key)) ?? p),
+    ...open.filter((a) => !bar.pins.some((p) => same(p.key, a.key))),
   ];
-  const togglePin = (app: App) => keep(pinned(app) ? pins.filter((p) => !same(p.key, app.key)) : [...pins, app]);
-  return { apps, pinned, togglePin };
+  return { apps, search: bar.search, tasks: bar.tasks };
 }
 
-/** Light tiles or dark ones, from Settings → Dock; "auto" follows Windows. */
+/** Whether to show the Recycle Bin, from Settings → Dock (the island's window; both share one storage). */
+function useBin() {
+  const [on, setOn] = useState(storedBin);
+  useEffect(() => {
+    const changed = (e: StorageEvent) => e.key === BIN_KEY && setOn(storedBin());
+    window.addEventListener("storage", changed);
+    return () => window.removeEventListener("storage", changed);
+  }, []);
+  return on;
+}
+
+/** Light tiles or dark ones, from Settings → Dock; "auto" follows the system. */
 function useDark() {
   const system = window.matchMedia("(prefers-color-scheme: dark)");
   const read = () => {
@@ -86,21 +77,31 @@ const LIGHT = { "--tile": "rgb(255 255 255 / 0.96)", "--ink": "#1b1b1f", "--dim"
 const DARK = { "--tile": "rgb(38 38 42 / 0.97)", "--ink": "#f5f5f7", "--dim": "rgb(245 245 247 / 0.6)", "--edge": "rgb(255 255 255 / 0.12)", "--hover": "rgb(255 255 255 / 0.1)" };
 const surface = "bg-(--tile) text-(--ink) ring-1 ring-(--edge) shadow-[0_2px_8px_rgb(0_0_0/0.18)]";
 
+/** Opens one of Windows' own menus above the tile; false if Windows hasn't got it. */
+const windowsMenu = (target: string, x: number, key?: string) => invoke("dock_menu", { target, key, x }).then(() => true, () => false);
+
 /** One tile: rises a little under the mouse, with its name above it. */
-function Tile({ size, wide, label, align = "center", onClick, onMenu, onWheel, children, quiet }: {
-  size: number; wide?: boolean; label: string; align?: "center" | "right"; onClick: () => void; onMenu?: (x: number) => void;
-  onWheel?: (e: React.WheelEvent) => void; children: React.ReactNode; quiet?: boolean;
+function Tile({ size, wide, label, align = "center", onClick, onMenu, onAnother, onHover, onWheel, children, quiet }: {
+  size: number; wide?: boolean; label: string; align?: "center" | "right"; onClick: (x: number) => void; onMenu?: (x: number, part?: string) => void;
+  onAnother?: () => void; onHover?: (x: number | null) => void; onWheel?: (e: React.WheelEvent) => void; children: React.ReactNode; quiet?: boolean;
 }) {
   const [hovered, setHovered] = useState(false);
+  const middle = (e: { currentTarget: Element }) => {
+    const box = e.currentTarget.getBoundingClientRect();
+    return box.left + box.width / 2;
+  };
   return (
-    <motion.button aria-label={label} onClick={onClick} onWheel={onWheel}
+    <motion.button aria-label={label} onWheel={onWheel}
+      onClick={(e) => (e.stopPropagation(), setHovered(false), e.shiftKey && onAnother ? onAnother() : onClick(middle(e)))}
+      onAuxClick={(e) => e.button === 1 && onAnother?.()}
       whileHover={{ y: -4, scale: wide ? 1.03 : 1.1 }} whileTap={{ scale: 0.94 }} transition={{ type: "spring", stiffness: 520, damping: 26 }}
-      onPointerEnter={() => setHovered(true)} onPointerLeave={() => setHovered(false)}
+      onPointerEnter={(e) => (setHovered(true), onHover?.(middle(e)))} onPointerLeave={() => (setHovered(false), onHover?.(null))}
       onContextMenu={(e) => {
-        const box = e.currentTarget.getBoundingClientRect();
         e.preventDefault();
         e.stopPropagation();
-        onMenu?.(box.left + box.width / 2);
+        setHovered(false); // the name would cover the menu
+        const part = (e.target as Element).closest<HTMLElement>("[data-menu]");
+        onMenu?.(part ? middle({ currentTarget: part }) : middle(e), part?.dataset.menu);
       }}
       className={`relative flex shrink-0 items-center justify-center outline-none ${surface} ${wide ? "gap-2 px-2.5" : ""}`}
       style={{ height: size, width: wide ? undefined : size, borderRadius: size * 0.29 }}>
@@ -182,7 +183,7 @@ const StartLogo = () => (
 );
 
 /** What the taskbar has in its right corner. */
-function Tray({ size, quiet }: { size: number; quiet: boolean }) {
+function Tray({ size, quiet, onMenu }: { size: number; quiet: boolean; onMenu: (x: number) => void }) {
   const [now, setNow] = useState(() => new Date());
   const [battery, setBattery] = useState<Battery>(null);
   const [volume, setVolume] = useState<Volume | null>(null);
@@ -206,25 +207,19 @@ function Tray({ size, quiet }: { size: number; quiet: boolean }) {
     battery && `Battery ${battery.percent}%${battery.plugged ? ", plugged in" : ""}`,
   ].filter(Boolean).join(" · ");
   const tile = { size, quiet, align: "right" as const };
+  // Network, volume and battery share a tile, but each has its own menu.
+  const part = (menu: string, glyph: React.ReactNode) => <span className="flex h-full items-center" data-menu={menu}>{glyph}</span>;
   return (
     <>
-      <Tile {...tile} label="Tray icons (shows the Windows taskbar for a moment)" onClick={() => run("dock_taskbar")}>
+      <Tile {...tile} label="Hidden icons" onMenu={onMenu} onClick={(x) => windowsMenu("hidden", x).then((ok) => ok || run("dock_taskbar"))}>
         <Glyph size={15}><path d="M5 12.5l5-5 5 5" /></Glyph>
       </Tile>
-      {status?.language && (
-        <Tile {...tile} label="Keyboard language: click to switch" onClick={key("language")}>
-          <span className="flex flex-col text-[10px] leading-[1.15] font-semibold">
-            <span>{status.language}</span>
-            <span className="text-(--dim)">{status.region}</span>
-          </span>
-        </Tile>
-      )}
-      <Tile {...tile} wide label={words || "Quick settings"} onClick={key("settings")} onWheel={(e) => run("dock_key", { action: e.deltaY < 0 ? "louder" : "quieter" })}>
-        <NetworkGlyph status={status} />
-        <VolumeGlyph volume={volume} />
-        {battery && <BatteryGlyph battery={battery} />}
+      <Tile {...tile} wide label={words || "Quick settings"} onMenu={(x, part) => windowsMenu(part ?? "network", x)} onClick={key("settings")} onWheel={(e) => run("dock_key", { action: e.deltaY < 0 ? "louder" : "quieter" })}>
+        {part("network", <NetworkGlyph status={status} />)}
+        {part("volume", <VolumeGlyph volume={volume} />)}
+        {battery && part("battery", <BatteryGlyph battery={battery} />)}
       </Tile>
-      <Tile {...tile} wide label={now.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long", year: "numeric" })} onClick={key("calendar")}>
+      <Tile {...tile} wide label={now.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long", year: "numeric" })} onMenu={(x) => windowsMenu("clock", x)} onClick={key("calendar")}>
         <span className="flex flex-col items-end leading-[1.2] tabular-nums">
           <span className="text-[12px] font-semibold">{now.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</span>
           <span className="text-[10px] text-(--dim)">{now.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" })}</span>
@@ -248,18 +243,56 @@ function useWidth() {
   return [ref, width] as const;
 }
 
-type Menu = { x: number; key: string | null };
+/** What's open above the dock: its own menu, an app's (when Windows has none), or an app's windows.
+ *  `stays`: opened by a click, so the mouse may leave it. */
+type Panel = { kind: "dock" | "app" | "windows"; x: number; key: string; stays: boolean };
+
+/** An app's open windows, to choose from. */
+function Previews({ app, onPick }: { app: App; onPick: () => void }) {
+  const [list, setList] = useState<Preview[]>([]);
+  useEffect(() => {
+    let gone = false;
+    invoke<Preview[]>("dock_windows", { key: app.key }).then((l) => gone || setList(l)).catch(() => {});
+    return () => void (gone = true);
+  }, [app.key, app.windows]);
+  const shut = (window: number) => run("dock_shut", { key: app.key, window });
+  return (
+    <div className="flex max-h-[268px] max-w-[860px] flex-wrap justify-center gap-1 overflow-y-auto">
+      {list.map((w) => (
+        <div key={w.window} role="button" aria-label={w.title} className="group relative w-[164px] rounded-lg p-1.5 hover:bg-(--hover)"
+          onClick={() => (onPick(), run("dock_show", { key: app.key, window: w.window }))} onAuxClick={(e) => e.button === 1 && shut(w.window)}>
+          <div className="mb-1 flex h-[18px] items-center gap-1.5 text-[11px]">
+            {app.icon && <img src={app.icon} alt="" className="size-3.5 shrink-0" draggable={false} />}
+            <span className="min-w-0 flex-1 truncate">{w.title}</span>
+            <button aria-label={`Close ${w.title}`} onClick={(e) => (e.stopPropagation(), shut(w.window))}
+              className="grid size-[18px] shrink-0 place-items-center rounded-md opacity-0 group-hover:opacity-100 hover:bg-[#e5484d] hover:text-white">
+              <Glyph size={11}><path d="M4 4l12 12M16 4L4 16" /></Glyph>
+            </button>
+          </div>
+          <div className="grid h-[94px] place-items-center overflow-hidden rounded-md bg-(--hover)">
+            {w.image ? <img src={w.image} alt="" className="max-h-full max-w-full object-contain" draggable={false} />
+              : app.icon && <img src={app.icon} alt="" className="size-9 opacity-80" draggable={false} />}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 function MenuItem({ onClick, children }: { onClick: () => void; children: React.ReactNode }) {
   return <button onClick={onClick} className="block w-full rounded-lg px-2.5 py-1.5 text-left text-[12px] hover:bg-(--hover)">{children}</button>;
 }
 
 export default function Dock() {
-  const { apps, pinned, togglePin } = useApps();
+  const { apps, search, tasks } = useApps();
   const dark = useDark();
+  const showBin = useBin();
   const [hidden, setHidden] = useState(false);
   const [over, setOver] = useState(false);
-  const [menu, setMenu] = useState<Menu | null>(null);
+  const [panel, setPanel] = useState<Panel | null>(null);
+  const [panelSize, setPanelSize] = useState({ width: 0, height: 0 });
+  const panelRef = useRef<HTMLDivElement>(null);
+  const hover = useRef(0); // the timer that opens or closes previews
   const [opening, setOpening] = useState<Record<string, number>>({}); // app -> windows it had when clicked
   const [bin, setBin] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -267,10 +300,11 @@ export default function Dock() {
   const [appsRef, appsWidth] = useWidth();
   const [trayRef, trayWidth] = useWidth();
 
-  // The apps are centred, so they may grow until they'd meet the tray. Start, search, task view and
-  // the bin are tiles too, and there are two gaps between the groups.
+  // The apps are centred, so they may grow until they'd meet the tray. Start and the other buttons
+  // are tiles too, and there are two gaps between the groups.
+  const buttons = 1 + Number(search) + Number(tasks) + Number(showBin);
   const free = room - 2 * ((trayWidth || 260) + 2 * MARGIN) - 4 * GAP;
-  const size = Math.max(16, Math.min(TILE, free / (apps.length + 4) - GAP));
+  const size = Math.max(16, Math.min(TILE, free / (apps.length + buttons) - GAP));
 
   useEffect(() => {
     // Rust brings the Windows taskbar back when these stop coming.
@@ -281,36 +315,62 @@ export default function Dock() {
     icon();
     const binTimer = setInterval(icon, 20_000);
     const resized = () => setRoom(window.innerWidth);
+    const pressed = (e: KeyboardEvent) => e.key === "Escape" && setPanel(null);
+    window.addEventListener("keydown", pressed);
     window.addEventListener("resize", resized);
     const offs = [
       listen<boolean>("dock-hidden", (e) => setHidden(e.payload)),
       listen<boolean>("dock-over", (e) => setOver(e.payload)),
+      listen("dock-dismiss", () => setPanel(null)),
     ];
     return () => {
       clearInterval(beat);
       clearInterval(binTimer);
       window.removeEventListener("resize", resized);
+      window.removeEventListener("keydown", pressed);
       offs.forEach((off) => off.then((f) => f()));
     };
   }, []);
 
-  // A menu waits a moment, for a mouse that slipped off it.
+  const chosen = panel ? apps.find((a) => a.key === panel.key) : undefined;
+  const shown = panel && (panel.kind === "dock" || (chosen && (panel.kind === "app" || chosen.windows > 0))) ? panel : null;
+  const after = (ms: number, action: () => void) => {
+    clearTimeout(hover.current);
+    hover.current = window.setTimeout(action, ms);
+  };
+  // What a click opened stays until the next click; previews go when the mouse leaves.
+  const leave = () => after(280, () => setPanel((p) => (p?.stays ? p : null)));
   useEffect(() => {
-    if (over) return;
-    const id = setTimeout(() => setMenu(null), 700);
-    return () => clearTimeout(id);
+    if (!over) leave(); // no "pointer left" comes from a window that lets the mouse through
   }, [over]);
   useEffect(() => {
-    if (hidden) setMenu(null);
+    if (hidden) setPanel(null);
   }, [hidden]);
+  useEffect(() => {
+    if (panel && !shown) setPanel(null); // its last window closed
+  }, [panel, shown]);
 
   // Rust lets the mouse through everywhere else.
   useEffect(() => {
-    if (appsWidth) run("dock_size", { tray: false, width: Math.max(appsWidth + 8, menu ? 420 : 0), height: size + MARGIN + LIFT + (menu ? MENU_ROOM : 0) });
-  }, [appsWidth, size, menu]);
+    if (appsWidth) run("dock_size", { tray: false, width: appsWidth + 8, height: size + MARGIN + LIFT });
+  }, [appsWidth, size]);
   useEffect(() => {
     if (trayWidth) run("dock_size", { tray: true, width: trayWidth + MARGIN + 4, height: TILE + MARGIN + LIFT });
   }, [trayWidth]);
+
+  const above = size + MARGIN + 12;
+  const half = panelSize.width / 2 + 8;
+  const panelX = shown ? Math.min(Math.max(shown.x, half), room - half) : 0;
+  useEffect(() => {
+    const el = panelRef.current;
+    if (!el || !shown) return;
+    const watcher = new ResizeObserver(() => setPanelSize({ width: el.offsetWidth, height: el.offsetHeight }));
+    watcher.observe(el);
+    return () => watcher.disconnect();
+  }, [shown]);
+  useEffect(() => {
+    run("dock_panel", { area: shown ? [panelX, panelSize.width + 8, panelSize.height + above + 6] : null });
+  }, [shown, panelX, panelSize, above]);
 
   // An app stops bouncing once it has a new window, or after a while if none comes.
   useEffect(() => {
@@ -332,56 +392,72 @@ export default function Dock() {
     });
   };
 
-  const chosen = menu?.key ? apps.find((a) => a.key === menu.key) : undefined;
-  const pick = (action: () => void) => () => (setMenu(null), action());
-  const tile = { size, quiet: !!menu };
-  const key = (action: string) => () => run("dock_key", { action });
+  const close = () => (clearTimeout(hover.current), setPanel(null));
+  const pick = (action: () => void) => () => (close(), action());
+  const openPanel = (kind: Panel["kind"], x: number, key = "", stays = true) => (clearTimeout(hover.current), setPanel({ kind, x, key, stays }));
+  const dockMenu = (x: number) => openPanel("dock", x);
+  const tile = { size, quiet: !!shown, onMenu: dockMenu };
+  const key = (action: string) => pick(() => run("dock_key", { action }));
+  // As on the taskbar: several windows are a choice, one is shown or minimised.
+  const clickApp = (app: App) => (x: number) => {
+    if (app.windows < 2) return pick(() => launch(app, "dock_click"))();
+    if (shown?.kind === "windows" && shown.stays && shown.key === app.key) return close();
+    openPanel("windows", x, app.key);
+  };
+  const hoverApp = (app: App) => (x: number | null) => {
+    if (shown?.stays) return;
+    if (x === null || !app.windows) return leave();
+    after(shown ? 80 : 450, () => setPanel({ kind: "windows", x, key: app.key, stays: false }));
+  };
+  const appMenu = (app: App) => async (x: number) => {
+    close();
+    if (!(await windowsMenu("app", x, app.key))) openPanel("app", x, app.key);
+  };
   const slide = { initial: { y: 90 }, animate: { y: hidden ? 90 : 0 }, transition: { type: "spring", stiffness: 380, damping: 34 } as const };
-  const dockMenu = (e: React.MouseEvent) => (e.preventDefault(), setMenu({ x: e.clientX, key: null }));
-  const above = size + MARGIN + 12;
 
   return (
-    <div className="fixed inset-0" style={(dark ? DARK : LIGHT) as React.CSSProperties} onClick={() => setMenu(null)} onContextMenu={(e) => e.preventDefault()}>
+    <div className="fixed inset-0" style={(dark ? DARK : LIGHT) as React.CSSProperties} onClick={close} onContextMenu={(e) => e.preventDefault()}>
       <div className="absolute inset-x-0 flex justify-center" style={{ bottom: MARGIN }}>
-        <motion.div ref={appsRef} {...slide} onContextMenu={dockMenu} className="flex items-end" style={{ gap: GAP }}>
-          <Tile {...tile} label="Start" onClick={key("start")} onMenu={(x) => setMenu({ x, key: null })}><StartLogo /></Tile>
-          <Tile {...tile} label="Search" onClick={key("search")}><Icon name="search" size={size * 0.5} /></Tile>
-          <Tile {...tile} label="Task view" onClick={key("tasks")}>
+        <motion.div ref={appsRef} {...slide} onContextMenu={(e) => (e.preventDefault(), dockMenu(e.clientX))} className="flex items-end" style={{ gap: GAP }}>
+          <Tile {...tile} label="Start" onClick={key("start")} onMenu={(x) => (close(), windowsMenu("start", x))}><StartLogo /></Tile>
+          {search && <Tile {...tile} label="Search" onClick={key("search")}><Icon name="search" size={size * 0.5} /></Tile>}
+          {tasks && <Tile {...tile} label="Task view" onClick={key("tasks")}>
             <Glyph size={size * 0.52}><rect x="2.5" y="6.5" width="10.5" height="10.5" rx="2" fill="currentColor" fillOpacity={0.18} /><path d="M7 3.5h7.5a2 2 0 0 1 2 2V13" /></Glyph>
-          </Tile>
-          <span style={{ width: GAP }} />
+          </Tile>}
+          {(search || tasks) && <span style={{ width: GAP }} />}
           {apps.map((app) => (
             <Tile key={app.key.toLowerCase()} {...tile} label={app.windows > 1 ? `${app.name} · ${app.windows} windows` : app.name}
-              onClick={() => launch(app, "dock_click")} onMenu={(x) => setMenu({ x, key: app.key })}>
+              onClick={clickApp(app)} onMenu={appMenu(app)} onHover={hoverApp(app)} onAnother={pick(() => launch(app, "dock_open"))}>
               <AppIcon app={app} opening={app.key in opening} />
             </Tile>
           ))}
-          <span style={{ width: GAP }} />
-          <Tile {...tile} label="Recycle Bin" onClick={() => run("dock_bin_open")}>
+          {showBin && <span style={{ width: GAP }} />}
+          {showBin && <Tile {...tile} label="Recycle Bin" onClick={pick(() => run("dock_bin_open"))}>
             {bin ? <img src={bin} alt="" className="size-[66%] object-contain" draggable={false}
               // It's white glass: without an outline it disappears on a light tile.
               style={dark ? undefined : { filter: "drop-shadow(0 0 0.5px rgb(0 0 0 / 0.75)) drop-shadow(0 0 0.5px rgb(0 0 0 / 0.45))" }} /> : <Icon name="trash" size={size * 0.5} />}
-          </Tile>
+          </Tile>}
         </motion.div>
       </div>
       <motion.div ref={trayRef} {...slide} className="absolute flex items-end" style={{ gap: GAP, right: MARGIN, bottom: MARGIN }}>
-        <Tray size={TILE} quiet={!!menu} />
+        <Tray size={TILE} quiet={!!shown} onMenu={dockMenu} />
       </motion.div>
 
       <AnimatePresence>
-        {menu && (
-          <motion.div initial={{ opacity: 0, y: 6, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.12 }}
-            onClick={(e) => e.stopPropagation()} className={`fixed w-46 rounded-xl p-1 ${surface}`}
-            style={{ left: Math.min(Math.max(menu.x - 92, 8), room - 192), bottom: above }}>
-            {chosen ? (
+        {shown && (
+          <motion.div key="panel" ref={panelRef} onPointerEnter={() => clearTimeout(hover.current)} onPointerLeave={leave} initial={{ opacity: 0, y: 6, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.12 }}
+            onClick={(e) => e.stopPropagation()} className={`fixed rounded-xl p-1 ${shown.kind === "windows" ? "w-max" : "w-46"} ${surface}`}
+            style={{ left: panelX - panelSize.width / 2, bottom: above }}>
+            {shown.kind === "windows" && chosen ? <Previews app={chosen} onPick={close} /> : chosen ? (
               <>
                 <div className="truncate px-2.5 pt-1 pb-1 text-[10.5px] text-(--dim)">{chosen.name}</div>
                 <MenuItem onClick={pick(() => launch(chosen, "dock_open"))}>{chosen.windows ? "New window" : "Open"}</MenuItem>
-                <MenuItem onClick={pick(() => togglePin(chosen))}>{pinned(chosen) ? "Remove from dock" : "Keep in dock"}</MenuItem>
                 {chosen.windows > 0 && <MenuItem onClick={pick(() => run("dock_close", { key: chosen.key }))}>{chosen.windows > 1 ? `Close all ${chosen.windows} windows` : "Close window"}</MenuItem>}
               </>
             ) : (
               <>
+                <MenuItem onClick={key("task-manager")}>Task Manager</MenuItem>
+                <MenuItem onClick={key("taskbar-settings")}>Taskbar settings</MenuItem>
                 <MenuItem onClick={pick(() => run("dock_taskbar"))}>Show Windows taskbar</MenuItem>
                 <MenuItem onClick={pick(() => run("dock_set", { on: false }))}>Turn off the dock</MenuItem>
               </>
