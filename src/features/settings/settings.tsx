@@ -13,6 +13,7 @@ import { ShortcutsView } from "./shortcuts";
 import { DockPanel, type DesktopDock } from "./dock";
 import { Switch, TabsPanel, type DockTabs, type HoverTab } from "./tabs";
 import logo from "../../assets/linnotch.png";
+import type { Tucked } from "../../island/hide";
 import { Fox, Kit, KitEyes, type Skin, type useSkin } from "../../island/kit";
 
 type Update = { version: string; notes: string; size: number };
@@ -159,18 +160,25 @@ const SKINS: { id: Skin; label: string; hint: string }[] = [
   { id: "eyes", label: "Eyes", hint: "Just Kit's eyes, following your mouse" },
 ];
 
-/** Start with Windows: the same setting as the tray menu's check (src-tauri/src/lib.rs keeps them in step). */
-function StartupRow() {
-  const [on, setOn] = useState<boolean | null>(null);
-  useEffect(() => void invoke<boolean>("startup_get").then(setOn).catch(() => {}), []);
-  const flip = () => invoke<boolean>("startup_set", { on: !on }).then(setOn).catch(() => {});
+function SwitchRow({ label, hint, on, onClick }: { label: string; hint: string; on: boolean | null; onClick: () => void }) {
   return (
-    <div className="flex items-center gap-2.5 rounded-2xl bg-white/5 px-3.5 py-2">
-      <div className="min-w-0 flex-1">
-        <div className="text-[12.5px] font-medium">Start with Windows</div>
-        <div className="truncate text-[11px] text-white/40">Open linnotch by itself when you sign in</div>
-      </div>
-      <Switch on={!!on} disabled={on === null} onClick={flip} label="Start with Windows" />
+    <div {...useTip(hint)} className="flex items-center gap-2 rounded-2xl bg-white/5 py-2.5 pr-2.5 pl-3.5">
+      <div className="min-w-0 flex-1 truncate text-[12.5px] font-medium">{label}</div>
+      <Switch on={!!on} disabled={on === null} onClick={onClick} label={label} />
+    </div>
+  );
+}
+
+/** Start with Windows is the same setting as the tray menu's check (src-tauri/src/lib.rs keeps them
+    in step); Hide the notch is the same as the right-click menu's. */
+function Switches({ tuck }: { tuck: Tucked }) {
+  const [startup, setStartup] = useState<boolean | null>(null);
+  useEffect(() => void invoke<boolean>("startup_get").then(setStartup).catch(() => {}), []);
+  const flip = () => invoke<boolean>("startup_set", { on: !startup }).then(setStartup).catch(() => {});
+  return (
+    <div className="grid grid-cols-2 gap-2.5">
+      <SwitchRow label="Start with Windows" hint="Open linnotch by itself when you sign in" on={startup} onClick={flip} />
+      <SwitchRow label="Hide the notch" hint={"Touch the middle of the top edge,\nthen click the bend to open it"} on={tuck.tucked} onClick={() => tuck.set(!tuck.tucked)} />
     </div>
   );
 }
@@ -199,7 +207,7 @@ function LookCard({ skin }: { skin: ReturnType<typeof useSkin> }) {
   );
 }
 
-function AboutPane({ updater, skin }: { updater: Updater; skin: ReturnType<typeof useSkin> }) {
+function AboutPane({ updater, skin, tuck }: { updater: Updater; skin: ReturnType<typeof useSkin>; tuck: Tucked }) {
   return (
     <div className="flex flex-col gap-2.5">
       <div className="flex items-center gap-3 px-1">
@@ -210,9 +218,9 @@ function AboutPane({ updater, skin }: { updater: Updater; skin: ReturnType<typeo
         </div>
       </div>
       <UpdateCard updater={updater} />
-      <StartupRow />
+      <Switches tuck={tuck} />
       <LookCard skin={skin} />
-      {/* Who makes it, where to report things, and the credit Open-Meteo asks for. */}
+      {/* Who makes it, and where to report things. */}
       <div className="flex items-center gap-1.5 px-1 text-[10.5px] text-white/35">
         <span>by</span>
         <button onClick={link("https://www.v25group.com/")} className="hover:text-white/75">V25Group</button>
@@ -221,7 +229,7 @@ function AboutPane({ updater, skin }: { updater: Updater; skin: ReturnType<typeo
         <span>·</span>
         <button onClick={link("https://github.com/v25group/linnotch/issues")} className="hover:text-white/75">Report an issue</button>
         <span className="flex-1" />
-        <span>MIT · Weather by Open-Meteo</span>
+        <span>MIT</span>
       </div>
     </div>
   );
@@ -230,8 +238,8 @@ function AboutPane({ updater, skin }: { updater: Updater; skin: ReturnType<typeo
 type Pane = "about" | "shortcuts" | "tabs" | "dock";
 const PANES: { id: Pane; label: string }[] = [{ id: "about", label: "About" }, { id: "shortcuts", label: "Shortcuts" }, { id: "tabs", label: "Tabs" }, { id: "dock", label: "Dock" }];
 
-export function SettingsView({ updater, skin, tabs, dock, onOpenTab }: {
-  updater: Updater; skin: ReturnType<typeof useSkin>; tabs: DockTabs; dock: DesktopDock; onOpenTab: (id: HoverTab) => void;
+export function SettingsView({ updater, skin, tuck, tabs, dock, onOpenTab }: {
+  updater: Updater; skin: ReturnType<typeof useSkin>; tuck: Tucked; tabs: DockTabs; dock: DesktopDock; onOpenTab: (id: HoverTab) => void;
 }) {
   const [pane, setPane] = useState<Pane>("about");
   const ready = updater.status.kind === "available";
@@ -248,7 +256,7 @@ export function SettingsView({ updater, skin, tabs, dock, onOpenTab }: {
           </button>
         ))}
       </div>
-      {pane === "about" ? <AboutPane updater={updater} skin={skin} /> : pane === "shortcuts" ? <ShortcutsView /> : pane === "dock" ? <DockPanel dock={dock} /> : <TabsPanel tabs={tabs} onOpen={onOpenTab} />}
+      {pane === "about" ? <AboutPane updater={updater} skin={skin} tuck={tuck} /> : pane === "shortcuts" ? <ShortcutsView /> : pane === "dock" ? <DockPanel dock={dock} /> : <TabsPanel tabs={tabs} onOpen={onOpenTab} />}
     </div>
   );
 }

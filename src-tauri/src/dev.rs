@@ -12,13 +12,12 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tauri::{Emitter, WebviewWindow};
-use windows::Win32::Foundation::{CloseHandle, FILETIME, HWND, LPARAM, WPARAM};
+use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, WPARAM};
 use windows::Win32::NetworkManagement::IpHelper::{
     GetExtendedTcpTable, MIB_TCP6ROW_OWNER_PID, MIB_TCP6TABLE_OWNER_PID, MIB_TCPROW_OWNER_PID, MIB_TCPTABLE_OWNER_PID, TCP_TABLE_OWNER_PID_LISTENER,
 };
-use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
 use windows::Win32::System::Threading::{
-    GetSystemTimes, OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE,
+    OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE,
     QueryFullProcessImageNameW, TerminateProcess,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -565,33 +564,18 @@ pub struct Meters {
     ram_total_gb: f64,
 }
 
-static LAST_CPU: Mutex<Option<(u64, u64)>> = Mutex::new(None);
+static LAST_CPU: crate::stats::CpuMark = Mutex::new(None);
 
 #[tauri::command]
 pub fn meters() -> Meters {
-    let (mut idle, mut kernel, mut user) = (FILETIME::default(), FILETIME::default(), FILETIME::default());
-    unsafe {
-        let _ = GetSystemTimes(Some(&mut idle), Some(&mut kernel), Some(&mut user));
-    }
-    let n = |t: FILETIME| ((t.dwHighDateTime as u64) << 32) | t.dwLowDateTime as u64;
-    // Kernel time includes idle time.
-    let (idle, total) = (n(idle), n(kernel) + n(user));
-    let mut last = LAST_CPU.lock().unwrap();
-    let cpu = match *last {
-        Some((idle0, total0)) if total > total0 => 100.0 * (1.0 - idle.saturating_sub(idle0) as f64 / (total - total0) as f64),
-        _ => 0.0,
-    };
-    *last = Some((idle, total));
-    let mut mem = MEMORYSTATUSEX { dwLength: size_of::<MEMORYSTATUSEX>() as u32, ..Default::default() };
-    unsafe {
-        let _ = GlobalMemoryStatusEx(&mut mem);
-    }
+    let (cpu, _) = crate::stats::cpu_since(&LAST_CPU);
+    let (used, total) = crate::stats::memory();
     const GB: f64 = 1024.0 * 1024.0 * 1024.0;
     Meters {
-        cpu: cpu.clamp(0.0, 100.0).round() as u32,
-        ram: mem.dwMemoryLoad,
-        ram_used_gb: (mem.ullTotalPhys - mem.ullAvailPhys) as f64 / GB,
-        ram_total_gb: mem.ullTotalPhys as f64 / GB,
+        cpu: cpu.round() as u32,
+        ram: (100.0 * used as f64 / total.max(1) as f64).round() as u32,
+        ram_used_gb: used as f64 / GB,
+        ram_total_gb: total as f64 / GB,
     }
 }
 

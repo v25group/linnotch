@@ -27,6 +27,8 @@ type Setup = { cli: boolean; claude_found: boolean; claude: boolean; shell: bool
 
 /** A pop-up from the dev tools; hovering it gives a card that can jump to the terminal or the page. */
 export type DevFlash = {
+  /** An agent is waiting for you: shows even while the notch is hidden. */
+  waiting?: boolean;
   icon: IconName; color: string; title: string; subtitle?: string; hwnd?: number | null; url?: string;
   /** The agent and question waiting: the card shows Allow / Deny. */
   ask?: { id: string; ask: number };
@@ -121,11 +123,11 @@ export function useDev(show: (f: Flash) => void, enabled: boolean) {
           } });
         } else if (job.ask) {
           announce.current({ kind: "dev", dev: {
-            icon: "agent", agent: true, color: AMBER, hwnd: job.hwnd, ask: { id: job.id, ask: job.ask }, title: `${job.title} asks to run`, subtitle: job.detail ?? undefined,
+            icon: "agent", agent: true, color: AMBER, hwnd: job.hwnd, waiting: true, ask: { id: job.id, ask: job.ask }, title: `${job.title} asks to run`, subtitle: job.detail ?? undefined,
           } });
         } else if (job.kind === "agent" && (job.state === "waiting" || job.state === "done") && prev?.state !== job.state) {
           announce.current({ kind: "dev", dev: {
-            icon: "agent", agent: true, color: job.state === "waiting" ? AMBER : GREEN, hwnd: job.hwnd,
+            icon: "agent", agent: true, color: job.state === "waiting" ? AMBER : GREEN, hwnd: job.hwnd, waiting: job.state === "waiting",
             title: `${job.title} ${job.state === "waiting" ? "needs you" : "finished"}`, subtitle: job.detail ?? undefined,
           } });
         }

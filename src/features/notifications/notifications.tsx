@@ -23,7 +23,7 @@ function RemoveButton({ onClick }: { onClick: () => void }) {
   );
 }
 
-export function NotificationsView({ notes, onRemove, onClear }: { notes: StoredNote[]; onRemove: (id: number) => void; onClear: () => void }) {
+export function NotificationsView({ notes, onRemove, onClear, dnd, onDnd }: { notes: StoredNote[]; onRemove: (id: number) => void; onClear: () => void; dnd: boolean; onDnd: () => void }) {
   const now = useNow(30_000);
   // Apps in the order of their newest notification.
   const groups = useMemo(() => {
@@ -38,8 +38,12 @@ export function NotificationsView({ notes, onRemove, onClear }: { notes: StoredN
         <span className="text-white/50"><Icon name="bell" size={16} /></span>
         <div className="min-w-0 flex-1">
           <div className="text-[13px] font-semibold">Notifications</div>
-          <div className="text-[11px] text-white/40">{notes.length ? `${notes.length} this session · click one to open its app` : "This session"}</div>
+          <div className="text-[11px] text-white/40">{dnd ? "Do Not Disturb is on: they collect here quietly" : notes.length ? `${notes.length} this session · click one to open its app` : "This session"}</div>
         </div>
+        <button onClick={onDnd} aria-pressed={dnd} aria-label="Do Not Disturb" {...useTip(dnd ? "Do Not Disturb is on" : "Do Not Disturb: no pop-ups")}
+          className={`grid size-7 shrink-0 place-items-center rounded-full transition-colors ${dnd ? "bg-[#5e5ce6] text-white" : "bg-white/10 text-white/70 hover:bg-white/18"}`}>
+          <Icon name="dnd" size={14} />
+        </button>
         {notes.length > 0 && (
           <button onClick={onClear} className="flex h-7 shrink-0 items-center rounded-full bg-white/10 px-3 text-[12px] font-medium hover:bg-white/18">
             Clear all

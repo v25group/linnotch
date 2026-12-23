@@ -1,0 +1,70 @@
+// The look the Timer and System tabs share: a dial of lit ticks on the left, controls on its right.
+import { useNow } from "../island/system";
+
+export const atText = (at: number) => new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }).toUpperCase();
+
+/** From and to: the dial's lit ticks run from one to the other. */
+export type Tone = [string, string];
+export const WARM: Tone = ["#ff3b30", "#ffa04d"];
+export const GREEN: Tone = ["#1fa971", "#7df0b5"];
+export const BLUE: Tone = ["#2f7df6", "#8fd0ff"];
+export const PURPLE: Tone = ["#7a5cff", "#cdb4ff"];
+export const YELLOW: Tone = ["#e8930c", "#ffd86b"];
+const SIZE = 122;
+const TICKS = 60;
+
+/** The dial. `turns` is how far round it is: 1 is a full circle, and a stopwatch goes past it. */
+export function Dial({ turns, time, caption, tone = WARM, live, role = "timer" }: {
+  turns: number; time: string; caption: string; tone?: Tone; live: boolean; role?: "timer" | "img";
+}) {
+  const c = SIZE / 2, lit = Math.round((turns % 1 || (turns >= 1 ? 1 : 0)) * TICKS);
+  return (
+    <div className="relative shrink-0" style={{ width: SIZE, height: SIZE }} role={role} aria-label={`${caption} ${time}`}>
+      <svg width={SIZE} height={SIZE} className="absolute inset-0 overflow-visible" aria-hidden>
+        <defs>
+          <radialGradient id="dial-face" cx="50%" cy="30%" r="75%">
+            <stop offset="0%" stopColor="#242427" />
+            <stop offset="100%" stopColor="#0c0c0e" />
+          </radialGradient>
+        </defs>
+        {Array.from({ length: TICKS }, (_, i) => {
+          const on = i < lit;
+          return (
+            <line key={i} x1={c} y1={4} x2={c} y2={i % 5 ? 8.5 : 10} strokeWidth={1.75} strokeLinecap="round"
+              transform={`rotate(${(i * 360) / TICKS} ${c} ${c})`}
+              style={{ stroke: on ? `color-mix(in oklab, ${tone[1]} ${(i / TICKS) * 100}%, ${tone[0]})` : `rgb(255 255 255 / ${i % 5 ? 0.13 : 0.24})`, transition: "stroke 0.25s" }} />
+          );
+        })}
+        <circle cx={c} cy={c} r={c - 16.5} fill="url(#dial-face)" stroke="rgb(255 255 255 / 0.07)" />
+        <g style={{ transform: `rotate(${turns * 360}deg)`, transformOrigin: `${c}px ${c}px`, transition: "transform 0.3s linear" }}>
+          <circle cx={c} cy={7} r={5} fill="#fff" stroke={tone[1]} strokeWidth={2} style={{ filter: `drop-shadow(0 0 ${live ? 7 : 3}px ${tone[1]})`, transition: "stroke 0.25s" }} />
+        </g>
+      </svg>
+      <div className="absolute inset-0 flex flex-col items-center justify-center">
+        <div className={`leading-none font-semibold tracking-tight tabular-nums ${time.length > 6 ? "text-[18px]" : "text-[25px]"}`}>{time}</div>
+        <div className="mt-1 max-w-19 truncate text-[8.5px] font-semibold tracking-[0.14em] uppercase" style={{ color: tone[1] }}>{caption}</div>
+      </div>
+    </div>
+  );
+}
+
+/** The dial next to its controls. */
+export function Panel({ dial, children }: { dial: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <div className="flex items-center gap-4">
+      {dial}
+      <div className="flex min-w-0 flex-1 flex-col justify-center gap-2">{children}</div>
+    </div>
+  );
+}
+
+/** The day and the time, in the middle of the header. */
+export function Now() {
+  const now = new Date(useNow(1000));
+  return (
+    <div className="min-w-0 truncate text-[11.5px] text-white/45 tabular-nums">
+      {now.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" })}
+      <span className="ml-1.5 font-semibold text-white/90">{atText(now.getTime())}</span>
+    </div>
+  );
+}

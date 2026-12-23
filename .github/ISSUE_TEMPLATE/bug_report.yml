@@ -31,8 +31,8 @@ body:
       options:
         - The notch / pop-ups
         - Now playing / Library / Radio
-        - Today (weather, toggles)
         - Timer
+        - System
         - Clipboard
         - Notes
         - Notifications

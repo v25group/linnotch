@@ -14,3 +14,10 @@ export function save(key: string, value: string) {
     // Storage can be unavailable; the setting just isn't remembered.
   }
 }
+export function forget(...keys: string[]) {
+  try {
+    keys.forEach((key) => localStorage.removeItem(key));
+  } catch {
+    // Nothing was stored then either.
+  }
+}

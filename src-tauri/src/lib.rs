@@ -22,10 +22,10 @@ mod screenshots;
 #[cfg(windows)]
 mod taskbar;
 #[cfg(windows)]
-mod toggles;
-#[cfg(windows)]
 mod media;
 mod platform;
+#[cfg(windows)]
+mod stats;
 #[cfg(windows)]
 mod system;
 #[cfg(windows)]
@@ -104,6 +104,12 @@ fn startup_set(app: tauri::AppHandle, on: bool) -> bool {
         let _ = item.0.set_checked(on);
     }
     platform::starts_with_windows()
+}
+
+/// The notch's right-click menu: the same as the tray's Quit.
+#[tauri::command]
+fn quit(app: tauri::AppHandle) {
+    app.exit(0);
 }
 
 /// Open Explorer with the file (or folder) selected.
@@ -267,7 +273,7 @@ const SHORTCUTS: &[(Code, &str)] = &[
 /// Where people report problems and ideas (the repo takes issues, not pull requests).
 pub const ISSUES_URL: &str = "https://github.com/v25group/linnotch/issues";
 
-/// The tray icon: the only way to quit the island, plus start-with-Windows and a way to report issues.
+/// The tray icon: quit (the notch's right-click menu has it too), plus start-with-Windows and a way to report issues.
 fn tray(app: &tauri::App) -> tauri::Result<()> {
     use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
     use tauri::tray::TrayIconBuilder;
@@ -391,10 +397,10 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![set_pill, inspect, convert_file, reveal, media::media_control, media::media_seek, media::media_art, library::scan_library, library::track_art, library::read_tracks, system::open_app, system::dismiss_notification,
             clipboard::clipboard_list, clipboard::clipboard_copy, clipboard::clipboard_paste, clipboard::clipboard_remove, clipboard::clipboard_clear,
             screenshots::screenshots, screenshots::screenshot_copy, screenshots::screenshot_open,
-            downloads::open_download, toggles::toggles, toggles::set_toggle, toggles::open_notification_center, openwith::apps_for, openwith::open_with, radio::radio_watch, radio::radio_stop,
+            downloads::open_download, openwith::apps_for, openwith::open_with, radio::radio_watch, radio::radio_stop,
             dev::focus_window, dev::ports, dev::stop_port, dev::open_url, dev::meters, dev::github, dev::dev_setup, dev::install_cli, dev::connect_claude, clipboard::clipboard_write,
             dev::answer_ask, dev::free_port, dev::containers, dev::stop_container, dev::shell_watch, notes::notes_list, notes::note_read, notes::note_write, notes::note_new, notes::note_import, notes::note_delete, notes::note_open, update::update_check, update::update_install,
-            focus::focus_apps, focus::focus_app, focus::focus_set, focus::focus_clear, pins::pin_info, pins::pin_open, startup_get, startup_set,
+            focus::focus_apps, focus::focus_app, focus::focus_set, focus::focus_clear, pins::pin_info, pins::pin_open, startup_get, startup_set, quit, stats::system_now, stats::system_about,
             dock::dock_set, dock::dock_alive, dock::dock_size, dock::dock_refresh, dock::dock_open, dock::dock_click, dock::dock_show, dock::dock_shut, dock::dock_windows, dock::dock_panel, dock::dock_menu, dock::dock_close, dock::dock_key, dock::dock_taskbar, dock::dock_bin_icon, dock::dock_bin_open])
         .build(tauri::generate_context!())
         .expect("error while running tauri application")

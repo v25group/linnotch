@@ -1,6 +1,6 @@
 # linnotch
 
-**A Dynamic Island for Windows.** linnotch sits at the top of your screen. It shows what's playing, your notifications, timers and more, and opens into a panel of everyday tools when you hover over it.
+**A Dynamic Island for Windows.** linnotch sits at the top of your screen. It shows what's playing, your notifications, timers and more, and opens into a panel of everyday tools with a click.
 
 > **This is a beta (0.1.0-beta.1).** It works well day to day; a few rough edges may remain. Please [report anything odd](https://github.com/v25group/linnotch/issues).
 
@@ -10,24 +10,30 @@ Made by [V25Group](https://www.v25group.com/) (Venticinque Aeyon Groupe).
 
 ## What it does
 
-**At a glance.** The resting notch shows the time, date, weather and battery. When something happens it briefly grows: a song change, a notification with the real app icon, a finished download, a screenshot, volume or brightness changes, the mic or camera in use, and timers and alarms going off.
+**At a glance.** The resting notch is small: Kit, plus only what's going on right now (music, a timer, a low or charging battery, the mic or camera in use). When something happens it briefly grows: a song change, a notification with the real app icon, a finished download, a screenshot, volume or brightness changes, the mic or camera in use, and timers and alarms going off.
 
-**Hover over it** for a dock of tabs:
+**It keeps out of your way.** When the mouse comes near, the notch slips into the top edge, so the tabs and buttons under it stay usable; it comes back when the mouse leaves. To open it, touch the middle of the top edge and click the small bend that grows there. Inside is a dock of tabs:
 
 | Tab | What's in it |
 | --- | --- |
-| **Today** | Weather for your city, quick toggles (Wi-Fi, Bluetooth, Focus, dark mode, mute mic). |
+| **System** | How busy your PC is: processor, memory, graphics, storage and battery on a dial, the apps using it most, network speed, and how long it has been on. Only measured while the tab is open. |
 | **Now playing** | Controls for Spotify, browsers and any app using Windows media controls: cover art, seek bar, shuffle and repeat. |
 | **Library** | Plays a music folder of your choice, with covers. |
 | **Radio** | Over 50,000 live stations from Radio Browser, with what's on air, favourites, and India / Tamil / genre filters. |
-| **Timer** | Timers of any length with labels, Pomodoro, **Focus** (pick the apps you work in; any other app is minimised and Do Not Disturb is on until the time is up), stopwatch with laps, alarms. |
+| **Timer** | A dial with everything next to it. **Pomodoro**: focus, break and long break, four sessions, a to-do to work on, and the sessions you finished today. **Timer** of any length with a label, **Focus** (pick the apps you work in; any other app is minimised and pop-ups are quiet until the time is up), **Stopwatch** with laps, **Alarms**. |
 | **Clipboard** | Your last copies; click one to paste it where you were. Passwords are never kept, and API keys are hidden and forgotten after a minute. |
 | **Quick note** | Plain-text notes that save as you type. Ctrl+S saves now, Ctrl+N starts a new note. The same files open in Notepad. |
-| **Notifications** | History of your notifications. Hover one to reply in its app or dismiss it. |
+| **Notifications** | History of your notifications, and Do Not Disturb. Hover one to reply in its app or dismiss it. |
 | **Screenshots** | Recent screenshots: drag them into any app, copy, or open. |
 | **Bookshelf** | Apps, folders and files you pin, opened in one click. Hidden at first: add it in Settings → Tabs. |
 | **Developer** | See below. Off on a new install: turn it on in Settings → Tabs. |
 | **Settings** | **About**: version, updates (install now, or automatically), and **Look** (Kit the fox, or just Kit's eyes following your mouse). **Shortcuts**: every keyboard shortcut. **Tabs**: choose which tabs the dock shows (at least 4), or open a hidden one. **Dock**: the desktop dock. |
+
+### Hide the notch
+
+Right-click the island → **Hide the notch** (also in Settings → About). The notch doesn't come back when the mouse leaves: nothing shows until you touch the middle of the top edge, and the bend opens the island as always. When you leave, it's hidden again. Shortcuts still open it.
+
+While it's hidden, only what needs you comes out: timers and alarms, the next calendar event, a low battery, Claude Code waiting for an answer, and an app that Focus minimised. Right-click the bend → **Always show the notch** brings it back.
 
 ### Desktop dock (beta)
 
@@ -80,7 +86,7 @@ The installer can start linnotch when you sign in, and installs Microsoft Edge W
 - **FFmpeg**, for converting files: `winget install Gyan.FFmpeg`
 - **GitHub CLI**, for the GitHub pane: `winget install GitHub.cli`, then `gh auth login`
 
-**Quit or change settings:** right-click (or click) the linnotch icon in the system tray, where you'll find Start with Windows, Report an issue, and Quit.
+**Quit or change settings:** right-click (or click) the linnotch icon in the system tray, where you'll find Start with Windows, Report an issue, and Quit. The island's own right-click menu has Settings, Do Not Disturb and Quit too.
 
 **Uninstall:** Settings → Apps → linnotch → Uninstall. This also removes everything the Developer tab set up: the `notch` command, the shell integration and the Claude Code hooks. Your notes in `Documents\linnotch\Notes` are kept.
 
@@ -88,7 +94,6 @@ The installer can start linnotch when you sign in, and installs Microsoft Edge W
 
 linnotch runs on your PC and has no account, analytics or tracking. It only goes online for:
 
-- **Weather:** your approximate city from your internet address (geojs.io, ipwho.is), and the forecast from Open-Meteo.
 - **Radio:** the station list and streams, from Radio Browser and the stations themselves.
 - **GitHub:** only if you use the GitHub pane, through your own GitHub CLI.
 
@@ -119,7 +124,7 @@ npm test                          # TypeScript, the self-checks and the Rust tes
 
 ## Credits
 
-Built with [Tauri](https://tauri.app/), [React](https://react.dev/), [Motion](https://motion.dev/), [Tailwind CSS](https://tailwindcss.com/) and [Hugeicons](https://hugeicons.com/) (free set). Weather data by [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0). Radio stations from [Radio Browser](https://www.radio-browser.info/). File conversion by [FFmpeg](https://ffmpeg.org/) (installed separately).
+Built with [Tauri](https://tauri.app/), [React](https://react.dev/), [Motion](https://motion.dev/), [Tailwind CSS](https://tailwindcss.com/) and [Hugeicons](https://hugeicons.com/) (free set). Radio stations from [Radio Browser](https://www.radio-browser.info/). File conversion by [FFmpeg](https://ffmpeg.org/) (installed separately).
 
 ## License
 

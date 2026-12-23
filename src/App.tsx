@@ -9,18 +9,21 @@ import { Bars, PlayerCard, TrackFlash, useMedia } from "./features/music/media";
 import { LibraryView, useLibrary, useLocalPlayer, type Track } from "./features/music/library";
 import { SettingsView, UpdateFlash, useUpdater } from "./features/settings/settings";
 import { Kit } from "./island/kit";
+import { BEND, Bend, EDGE, IslandMenu, menuBox, useTucked, type MenuAt, type MenuItem } from "./island/hide";
 import { RadioView, useRadio } from "./features/music/radio";
 import { CONVERT, ConvertView, ISLAND_NOTES, ISLAND_PLAYER, OpenWithView, appAt, looksLikeFile, useOpenWith, withIslandPlayer } from "./features/files/openwith";
 import { COLOR, Collapsed, FlashView, NoteCard, chime, flashColor, useSystem, type Flash } from "./island/system";
-import { FocusFlash, TimerView, useTools, type Ding } from "./features/timer/timer";
+import { FocusFlash, useTools, type Ding } from "./features/timer/timer";
+import { TimerView } from "./features/timer/view";
+import { SystemView } from "./features/system/system";
 import { ClipboardView, useClipboard } from "./features/clipboard/clipboard";
 import { DownloadCard, DownloadFlash, useDownloads, type Download } from "./features/downloads/downloads";
-import { TodayView, useDnd } from "./features/today/toggles";
+import { forget } from "./lib/storage";
+import { useDnd } from "./features/notifications/dnd";
 import { DOCK, useDockTabs, type DockTabs, type HoverTab } from "./features/settings/tabs";
 import { PinDropView, PinsView, usePins } from "./features/pins/pins";
 import { SkinContext, useSkin } from "./island/kit";
 import { useDesktopDock } from "./features/settings/dock";
-import { useWeather } from "./features/today/weather";
 import { NotificationsView } from "./features/notifications/notifications";
 import { DevCard, DevChip, DevFlashView, DevView, useDev, useDevEnabled, useGitHub, useMeters } from "./features/developer/dev";
 import { NotesView } from "./features/notes/notes";
@@ -41,10 +44,10 @@ type Stage =
 // The resting notch fits its content (Kit plus what's going on); this is its height, and the
 // width popups and the drop hint start from.
 const COLLAPSED = { width: 406, height: 34 };
-// At rest the notch sits over other apps' title bars and tabs. A cursor coming near makes it shrink
-// out of the way, and only being on that smaller notch opens it. It stays attached to the top edge.
+// At rest the notch sits over other apps' title bars and tabs. A cursor coming near makes it slip into
+// the top edge, out of the way; touching the edge there grows the bend, and a click on that opens it.
 const NEAR = 40; // how close counts, in px around the notch
-const NEAR_SCALE = 0.35; // about 12px high: title bars and tabs under it stay usable
+const NEAR_OUT = 56; // how far away it comes back: a little more, so it can't flicker at the border
 const TRAY_GAP = 8;
 const TRAY_WIDTH = 488; // notch width + the row's 4px side padding
 // Panel widths per view; heights come from measuring the content.
@@ -263,6 +266,11 @@ function FormatBox({ preset: p, index: i, accent, onPick }: { preset: Preset; in
   );
 }
 
+/** The pop-ups that show even while the notch is hidden: something rings, waits for an answer, went
+    wrong, or explains what linnotch just did. */
+const needsYou = (f: Flash) =>
+  f.kind === "timer" || f.kind === "event" || f.kind === "focus" || f.kind === "opened" || (f.kind === "power" && f.low) || (f.kind === "dev" && !!f.dev.waiting);
+
 const EAR = 10;
 
 /** The concave curve joining the notch to the screen's top edge, outside one top corner. */
@@ -295,8 +303,21 @@ function ProgressBar({ progress, color }: { progress: number | null; color: stri
   );
 }
 
+// The Today tab is gone; so are the city and forecast it had saved.
+forget("island.place", "island.weather");
+
 export default function App() {
-  const [hovered, setHovered] = useState(false);
+  // Rust says the cursor is on the island (or it's pinned). That isn't enough to open it: a click on
+  // the bend is (`opened`), or a shortcut (`forced`).
+  const [touched, setTouched] = useState(false);
+  const tuck = useTucked();
+  const { tucked } = tuck;
+  const [opened, setOpened] = useState(false);
+  const [menu, setMenu] = useState<MenuAt | null>(null);
+  // A shortcut can open the island without the cursor. It closes once the cursor has visited
+  // and left, or after a few seconds if the cursor never comes.
+  const [forced, setForced] = useState(false);
+  const hovered = touched && (opened || forced);
   const [hidden, setHidden] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [dragPaths, setDragPaths] = useState<string[]>([]);
@@ -311,7 +332,6 @@ export default function App() {
   const { battery, privacy, event, flash: rawFlash, show, notes, unread, removeNote, clearNotes, markRead } = useSystem();
   // Do Not Disturb hides notification pop-ups; they still collect in the Notifications tab.
   const { dnd, toggle: toggleDnd } = useDnd();
-  const weather = useWeather();
   useDownloads(useCallback((d: Download) => show({ kind: "download", ...d }), [show]));
   const clips = useClipboard();
   const devTab = useDevEnabled();
@@ -330,8 +350,9 @@ export default function App() {
     if (d.ring) ring.current();
   }, [show]);
   const tools = useTools(onTimerDone, useCallback((app: string) => show({ kind: "focus", app }), [show]));
-  // A focus session silences notification pop-ups too.
-  const flash = (dnd || tools.tool?.mode === "focus") && rawFlash?.kind === "notification" ? null : rawFlash;
+  // A focus session silences notification pop-ups too. A hidden notch comes out only for what needs you.
+  const silenced = !!rawFlash && (((dnd || tools.tool?.mode === "focus") && rawFlash.kind === "notification") || (tucked && !needsYou(rawFlash)));
+  const flash = silenced ? null : rawFlash;
   const onTrackChange = useCallback(() => show({ kind: "track" }), [show]);
   const system = useMedia(onTrackChange);
   // Starting the island's own player pauses whatever else is playing, like any music app would.
@@ -367,28 +388,30 @@ export default function App() {
   // and no file is being converted.
   const updater = useUpdater(() => !hovered && !local.media?.playing && stage.kind !== "converting", useCallback((version: string) => show({ kind: "update", version }), [show]));
 
-  // Hover opens on the player when there's music, otherwise on the timer.
-  // What opens on hover: Now playing during a song, else Today, else the first tab in the dock.
+  // What opens on hover: Now playing during a song, else the timer, else the first tab in the dock.
   const defaultTab: HoverTab = player.media && dockTabs.shown("music") ? "music"
-    : dockTabs.shown("today") ? "today" : DOCK.find((t) => dockTabs.shown(t.id))!.id;
+    : dockTabs.shown("timer") ? "timer" : DOCK.find((t) => dockTabs.shown(t.id))!.id;
   const [tab, setTab] = useState<HoverTab>(defaultTab);
-  // A shortcut can open the island without the cursor. It closes once the cursor has visited
-  // and left, or after a few seconds if the cursor never comes.
-  const [forced, setForced] = useState(false);
   // A text file dropped on the notes tile, for the Notes tab to open.
   const [noteToOpen, setNoteToOpen] = useState<{ path: string; nonce: number } | null>(null);
   const [over, setOver] = useState(false);
   // The cursor is close to the resting notch. Rust reports it from the notch's centre (17px down).
   const [near, setNear] = useState(false);
-  const isNear = useRef((_x: number, _y: number): boolean => false);
+  const isNear = useRef((_x: number, _y: number, _was: boolean): boolean => false);
   // Hovering a notification or screenshot pop-up holds it open as a card with its actions.
   const [held, setHeld] = useState<Flash | null>(null);
   // Only the cursor itself does this: a shortcut opening the island goes to its tab instead.
   useEffect(() => {
+    if (!over) setMenu(null);
+    // Going to a pop-up opens the island without a click.
+    if (over && flash) setOpened(true);
     if (!over) setHeld(null);
     else if (flash?.kind === "notification" || flash?.kind === "screenshot" || flash?.kind === "download" || flash?.kind === "dev") setHeld(flash);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [over]);
+  useEffect(() => {
+    if (!touched) setOpened(false);
+  }, [touched]);
   const visited = useRef(false);
   // Pick the tab when the island opens, from what's playing right then (a song -> Now playing).
   // Deciding on close went stale when the player briefly reported nothing between songs.
@@ -408,6 +431,7 @@ export default function App() {
     return () => clearTimeout(id);
   }, [forced, over]);
 
+  const closeMenu = useCallback(() => setMenu(null), []);
   const onShortcut = useRef((_: string) => {});
   onShortcut.current = (action) => {
     // The same shortcut again closes what it opened.
@@ -429,7 +453,7 @@ export default function App() {
     else if (action === "dev" && devTab.on) open("dev");
   };
   // CPU/RAM only while you're looking at them or something heavy is running.
-  // Turning the Developer tab off while it's open goes back to Today.
+  // Turning the Developer tab off while it's open goes back to the tab hovering opens.
   useEffect(() => {
     if (!devTab.on && tab === "dev") setTab(defaultTab);
   }, [devTab.on, tab]);
@@ -440,9 +464,9 @@ export default function App() {
 
   useEffect(() => {
     const unlisten = [
-      listen<boolean>("hover", (e) => setHovered(e.payload)),
+      listen<boolean>("hover", (e) => setTouched(e.payload)),
       listen<boolean>("over", (e) => setOver(e.payload)),
-      listen<[number, number]>("cursor", ({ payload: [x, y] }) => setNear(isNear.current(x, y))),
+      listen<[number, number]>("cursor", ({ payload: [x, y] }) => setNear((was) => isNear.current(x, y, was))),
       listen<string>("shortcut", (e) => onShortcut.current(e.payload)),
       listen<boolean>("hidden", (e) => setHidden(e.payload)),
       listen<number>("progress", (e) => setStage((s) => (s.kind === "converting" ? { ...s, progress: e.payload } : s))),
@@ -507,6 +531,18 @@ export default function App() {
   };
 
   const close = () => setStage({ kind: "idle" });
+  const openTab = (t: HoverTab) => {
+    setTab(t);
+    setForced(true);
+  };
+  const hide = () => {
+    tuck.set(true);
+    setOpened(false);
+    setForced(false);
+    setHeld(null);
+    // The cursor is on the menu, not at the edge: don't show the bend until Rust says otherwise.
+    setOver(false);
+  };
   // A running conversion doesn't hold the island open: it shrinks to a progress ring in the notch.
   const converting = stage.kind === "converting" ? stage : null;
   const stagePinned = stage.kind !== "idle" && !converting;
@@ -514,10 +550,11 @@ export default function App() {
   const pinned = stagePinned || forced;
   const resting = (stage.kind === "idle" || converting) && !hovered && !dragging;
   const openWith = dragging && !shift && !ctrl;
-  const view = resting ? (flash ? "flash" : "collapsed") : openWith ? "openwith" : dragging && ctrl ? "pin" : dragging ? "convert" : showHeld ? "held" : stage.kind === "idle" ? "hint" : stage.kind;
+  const view = resting ? (flash ? "flash" : tucked || near || over ? "tucked" : "collapsed") : openWith ? "openwith" : dragging && ctrl ? "pin" : dragging ? "convert" : showHeld ? "held" : stage.kind === "idle" ? "hint" : stage.kind;
   const size =
     view === "collapsed"
       ? { width: restWidth || 76, height: COLLAPSED.height }
+      : view === "tucked" ? { width: 120, height: COLLAPSED.height }
       : { width: WIDTH[view], height: contentHeight || COLLAPSED.height };
   const kind = "info" in stage && stage.info?.kind ? stage.info.kind : "none";
   const accent =
@@ -526,34 +563,60 @@ export default function App() {
   const tray = stage.kind === "ready" && stage.info.presets.length > 0 ? stage : null;
   // The open hover view gets the floating dock underneath instead.
   const dock = view === "hint" && !dragging;
-  const atRest = view === "collapsed";
-  isNear.current = (x, y) => Math.abs(x) < (restWidth || 76) / 2 + NEAR && y < COLLAPSED.height / 2 + NEAR;
-  const hitHeight = size.height * (atRest ? NEAR_SCALE : 1) + ((tray || dock) && trayHeight ? TRAY_GAP + trayHeight : 0);
-  const hitWidth = tray ? Math.max(size.width, TRAY_WIDTH) : atRest ? size.width * NEAR_SCALE : size.width;
+  isNear.current = (x, y, was) => {
+    const by = was ? NEAR_OUT : NEAR;
+    return Math.abs(x) < (restWidth || 76) / 2 + by && y < COLLAPSED.height / 2 + by;
+  };
+  const hitHeight = size.height + ((tray || dock) && trayHeight ? TRAY_GAP + trayHeight : 0);
+  const hitWidth = tray ? Math.max(size.width, TRAY_WIDTH) : size.width;
   // While the cursor is on the open island, the area that catches it never shrinks: switching to
   // a shorter tab would otherwise pull the dock out from under the cursor and close the island.
   const peak = useRef({ width: 0, height: 0 });
   peak.current = hovered && !stagePinned
     ? { width: Math.max(peak.current.width, hitWidth), height: Math.max(peak.current.height, hitHeight) }
     : { width: hitWidth, height: hitHeight };
-  const { width: reportWidth, height: reportHeight } = peak.current;
+  const items: MenuItem[] = [
+    tucked ? { icon: "eye", label: "Always show the notch", onClick: () => tuck.set(false) }
+      : { icon: "up", label: "Hide the notch", onClick: hide },
+    { icon: "settings", label: "Settings", onClick: () => openTab("settings") },
+    { icon: "bell", label: "Notifications", onClick: () => openTab("notifications") },
+    { icon: "dnd", label: "Do Not Disturb", checked: dnd, onClick: toggleDnd },
+    { icon: "power", label: "Quit linnotch", line: true, danger: true, onClick: () => invoke("quit").catch(() => {}) },
+  ];
+  // At rest only the very edge catches the cursor, then the bend.
+  const bend = view === "tucked" && over;
+  const catches = view !== "tucked" && view !== "collapsed" ? peak.current : bend ? BEND : EDGE;
+  // The menu can reach outside the island, and the cursor has to be able to follow it there. The
+  // area is centred, so it grows on both sides.
+  const box = menu && menuBox(menu, items);
+  const reportWidth = box ? Math.max(catches.width, 2 * Math.max(innerWidth / 2 - box.left, box.left + box.width - innerWidth / 2) + 16) : catches.width;
+  const reportHeight = box ? Math.max(catches.height, box.top + box.height + 8) : catches.height;
 
   // Rust hit-tests the cursor against this box (notch + tray/dock), and keeps the island open while pinned.
   useEffect(() => {
     invoke("set_pill", { width: reportWidth, height: reportHeight, pinned }).catch(() => {});
   }, [reportWidth, reportHeight, pinned]);
 
-  const radius = view === "collapsed" ? 14 : view === "flash" && flash?.kind !== "volume" && flash?.kind !== "brightness" ? 22 : 26;
+  const radius = view === "collapsed" || view === "tucked" ? 14 : view === "flash" && flash?.kind !== "volume" && flash?.kind !== "brightness" ? 22 : 26;
   const spring = { type: "spring", stiffness: 380, damping: 32 } as const;
   const conversion = converting ? { progress: converting.progress, color: accent } : null;
 
   return (
     <SkinContext.Provider value={skin.skin}>
     <TooltipLayer active={over}>
-    <div className="flex flex-col items-center" style={{ gap: TRAY_GAP }}>
+    <div className="relative flex flex-col items-center" style={{ gap: TRAY_GAP }}
+      onContextMenu={(e) => {
+        // Text boxes keep their own menu (paste, spelling).
+        if ((e.target as HTMLElement).closest("input, textarea")) return;
+        e.preventDefault();
+        setMenu({ x: e.clientX, y: e.clientY });
+      }}>
+      <IslandMenu at={menu} items={items} onClose={closeMenu} />
+      <Bend shown={bend} onClick={() => setOpened(true)} />
       {/* The notch hangs from the top edge of the screen: square top, rounded bottom, curved ears. */}
       <motion.div className="relative" style={{ transformOrigin: "50% 0%" }} initial={false}
-        animate={{ opacity: hidden ? 0 : 1, scale: atRest && near ? NEAR_SCALE : 1 }} transition={{ scale: spring }}>
+        animate={{ opacity: hidden ? 0 : 1, scaleX: view === "tucked" ? 0.7 : 1, scaleY: view === "tucked" ? 0 : 1 }}
+        transition={{ scaleX: spring, scaleY: spring }}>
         <Ear side="left" />
         <Ear side="right" />
       <motion.div
@@ -565,13 +628,13 @@ export default function App() {
         {/* Soft glow in the colour of what's shown. It rises from the bottom so the top edge stays
             pure black and joins the ears seamlessly. */}
         <motion.div className="pointer-events-none absolute inset-0"
-          animate={{ opacity: view === "flash" ? 1 : view === "hint" ? (tab === "music" && player.media ? 1 : 0) : view === "collapsed" || kind === "none" ? 0 : 1 }}
+          animate={{ opacity: view === "flash" ? 1 : view === "hint" ? (tab === "music" && player.media ? 1 : 0) : view === "collapsed" || view === "tucked" || kind === "none" ? 0 : 1 }}
           style={{ background: `radial-gradient(90% 80% at 0% 100%, ${accent}2e, transparent 70%)` }} />
 
         <AnimatePresence initial={false}>
           <motion.div
             key={view === "flash" && flash ? `flash-${flash.kind}` : view}
-            ref={view === "collapsed" ? undefined : contentRef}
+            ref={view === "collapsed" || view === "tucked" ? undefined : contentRef}
             className="absolute left-1/2 top-0 -translate-x-1/2"
             style={{ width: size.width }}
             initial={{ opacity: 0, filter: "blur(6px)", scale: 0.97 }}
@@ -634,15 +697,15 @@ export default function App() {
                     ))}
                     {tab === "library" && <LibraryView library={library} local={local} />}
                     {tab === "radio" && <RadioView radio={radio} local={local} />}
-                    {tab === "timer" && <TimerView tools={tools} />}
-                    {tab === "today" && <TodayView weather={weather} dnd={dnd} onDnd={toggleDnd} />}
+                    {tab === "timer" && <TimerView tools={tools} bars={playing ? <Bars playing color={player.color} /> : undefined} />}
+                    {tab === "system" && <SystemView />}
                     {tab === "clipboard" && <ClipboardView clips={clips} />}
-                    {tab === "notifications" && <NotificationsView notes={notes} onRemove={removeNote} onClear={clearNotes} />}
+                    {tab === "notifications" && <NotificationsView notes={notes} onRemove={removeNote} onClear={clearNotes} dnd={dnd} onDnd={toggleDnd} />}
                     {tab === "shelf" && <ShelfView shots={shots} />}
                     {tab === "pins" && <PinsView pins={pins} />}
                     {tab === "notes" && <NotesView open={noteToOpen} onOpened={() => setNoteToOpen(null)} />}
                     {tab === "dev" && <DevView dev={dev} github={github} meters={meters} />}
-                    {tab === "settings" && <SettingsView updater={updater} skin={skin} tabs={dockTabs} dock={desktopDock} onOpenTab={setTab} />}
+                    {tab === "settings" && <SettingsView updater={updater} skin={skin} tuck={{ tucked, set: (on) => (setOpened(true), tuck.set(on)) }} tabs={dockTabs} dock={desktopDock} onOpenTab={setTab} />}
                   </motion.div>
                 </AnimatePresence>
               </div>
