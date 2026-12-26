@@ -336,6 +336,23 @@ pub fn reveal(path: impl AsRef<std::ffi::OsStr>) -> Result<(), String> {
     run_explorer("/select,", path.as_ref())
 }
 
+/// Moves a file to the Recycle Bin. Where there's none (some network drives) Windows asks before
+/// deleting it for good.
+pub fn recycle(path: &std::path::Path) -> Result<(), String> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows::Win32::UI::Shell::{FO_DELETE, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_NOERRORUI, FOF_SILENT, FOF_WANTNUKEWARNING, SHFILEOPSTRUCTW, SHFileOperationW};
+    // A list of paths, so it ends in two zeros.
+    let from: Vec<u16> = path.as_os_str().encode_wide().chain([0, 0]).collect();
+    let mut op = SHFILEOPSTRUCTW {
+        wFunc: FO_DELETE,
+        pFrom: windows::core::PCWSTR(from.as_ptr()),
+        fFlags: (FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_NOERRORUI | FOF_SILENT | FOF_WANTNUKEWARNING).0 as u16,
+        ..Default::default()
+    };
+    let failed = unsafe { SHFileOperationW(&mut op) } != 0;
+    if failed || op.fAnyOperationsAborted.as_bool() { Err("Couldn't move it to the Recycle Bin.".into()) } else { Ok(()) }
+}
+
 /// The text of one of the user's own files, None if there's no such file. Anything else that goes
 /// wrong (locked, no access, not UTF-8) is an error: treating it as empty and then saving would
 /// wipe the file.

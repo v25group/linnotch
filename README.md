@@ -22,7 +22,7 @@ Made by [V25Group](https://www.v25group.com/) (Venticinque Aeyon Groupe).
 | **Clipboard** | Your last copies as cards; click one to paste it where you were. Search them, filter by text, links, images or colours, and pin what you paste often. Passwords are never kept, and API keys are hidden and forgotten after a minute. |
 | **Quick note** | Plain-text notes that save as you type. Ctrl+S saves now, Ctrl+N starts a new note. The same files open in Notepad. |
 | **Notifications** | Your notifications of the last 3 days by app, with a search, Do Not Disturb, and muting an app for a while or for good. One-time codes (OTP) can be copied in one click. Move onto a pop-up to see the last messages of that chat, open its app, mute or dismiss it. |
-| **Screenshots** | Recent screenshots: drag them into any app, copy, or open. |
+| **Screenshots** | Recent screenshots with a big preview: drag one into any app, copy it, get the text out of it (read on your PC, in the languages Windows has), or edit it: crop, draw, arrows, boxes, and hiding private parts. The original is kept. |
 | **Bookshelf** | Apps, folders and files you pin, opened in one click. Hidden at first: add it in Settings → Tabs. |
 | **Developer** | See below. Off on a new install: turn it on in Settings → Tabs. |
 | **Settings** | **About**: version, updates (install now, or automatically), and **Look** (Kit the fox, or just Kit's eyes following your mouse). **Shortcuts**: every keyboard shortcut. **Tabs**: choose which tabs the dock shows (at least 4), or open a hidden one. |

@@ -27,7 +27,7 @@ import { SkinContext, useSkin } from "./island/kit";
 import { NoteCard, NoteFlash, NotificationsView, useNoteColor } from "./features/notifications/notifications";
 import { DevCard, DevChip, DevFlashView, DevView, useDev, useDevEnabled, useGitHub, useMeters } from "./features/developer/dev";
 import { NotesView } from "./features/notes/notes";
-import { ShelfView, ShotCard, ShotFlash, draggingOut, useShelf, type Shot } from "./features/screenshots/shelf";
+import { ShelfView, ShotCard, ShotFlash, draggingOut, useShelf, type Shot, type ShotTask } from "./features/screenshots/shelf";
 
 // Rust (src-tauri/src/convert.rs) owns the format list; these mirror what `inspect` returns.
 type Kind = "audio" | "video" | "image";
@@ -343,6 +343,14 @@ export default function App() {
   const [ctrl, setCtrl] = useState(false);
   const dev = useDev(show, devTab.on);
   const github = useGitHub(show, devTab.on);
+  const [shotTask, setShotTask] = useState<ShotTask | null>(null);
+  // A screenshot is being edited: the island stays open, and pop-ups don't take its place.
+  const [editing, setEditing] = useState(false);
+  const onEditing = useCallback((on: boolean) => {
+    setEditing(on);
+    if (on) setOpened(true);
+  }, []);
+  const shotTaskDone = useCallback(() => setShotTask(null), []);
   const shots = useShelf(useCallback((shot: Shot) => show({ kind: "screenshot", ...shot }), [show]));
   const ring = useRef(() => {});
   const onTimerDone = useCallback((d: Ding) => {
@@ -413,6 +421,7 @@ export default function App() {
   // Only the cursor itself does this: a shortcut opening the island goes to its tab instead.
   useEffect(() => {
     if (!over) setMenu(null);
+    if (editing) return;
     // Going to a pop-up opens the island without a click.
     if (over && flash) setOpened(true);
     if (!over) {
@@ -575,7 +584,7 @@ export default function App() {
   const converting = stage.kind === "converting" ? stage : null;
   const stagePinned = stage.kind !== "idle" && !converting;
   const showHeld = !!held && stage.kind === "idle" && !dragging;
-  const pinned = stagePinned || forced;
+  const pinned = stagePinned || forced || editing;
   const resting = (stage.kind === "idle" || converting) && !hovered && !dragging;
   const openWith = dragging && !shift && !ctrl;
   const view = resting ? (flash ? "flash" : tucked || near || over ? "tucked" : "collapsed") : openWith ? "openwith" : dragging && ctrl ? "pin" : dragging ? "convert" : showHeld ? "held" : stage.kind === "idle" ? "hint" : stage.kind;
@@ -682,7 +691,7 @@ export default function App() {
             {view === "held" && held?.kind === "notification" && (
               <NoteCard note={held.note} notes={notes} onDone={() => setHeld(null)} />
             )}
-            {view === "held" && held?.kind === "screenshot" && <ShotCard shot={held} />}
+            {view === "held" && held?.kind === "screenshot" && <ShotCard shot={held} onTask={(t) => (setShotTask(t), setHeld(null), setTab("shelf"))} />}
             {view === "held" && held?.kind === "download" && <DownloadCard download={held} onDone={() => setHeld(null)} />}
             {view === "held" && held?.kind === "dev" && <DevCard flash={held.dev} onDone={() => setHeld(null)} />}
 
@@ -709,7 +718,7 @@ export default function App() {
                     {tab === "system" && <SystemView />}
                     {tab === "clipboard" && <ClipboardView clips={clips} />}
                     {tab === "notifications" && <NotificationsView store={notes} dnd={dnd} onDnd={toggleDnd} />}
-                    {tab === "shelf" && <ShelfView shots={shots} />}
+                    {tab === "shelf" && <ShelfView shots={shots} task={shotTask} onTaskDone={shotTaskDone} onEditing={onEditing} />}
                     {tab === "pins" && <PinsView pins={pins} />}
                     {tab === "notes" && <NotesView open={noteToOpen} onOpened={() => setNoteToOpen(null)} />}
                     {tab === "dev" && <DevView dev={dev} github={github} meters={meters} />}

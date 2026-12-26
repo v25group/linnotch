@@ -21,7 +21,7 @@ linnotch/
 │       ├── clipboard/        Clipboard history (+ the smart JSON/JWT/… detector)
 │       ├── notes/            Notes
 │       ├── notifications/    Notification pop-up and tab, their history, muted apps, one-time codes
-│       ├── screenshots/      Screenshot shelf
+│       ├── screenshots/      Screenshots: the tab and pop-up, text from a picture, the editor
 │       ├── downloads/        "Download finished" pop-up
 │       ├── files/            Drag a file in: Open with / Convert
 │       ├── developer/        Developer tab: tasks, Claude Code, ports, GitHub, tools
@@ -39,7 +39,7 @@ linnotch/
 │   ├── src/fetch.rs          Downloads that must match a pinned size and SHA-256
 │   ├── src/openwith.rs       Apps that can open a file, and launching them
 │   ├── src/clipboard.rs      Clipboard history and the secret guard
-│   ├── src/screenshots.rs    New screenshots
+│   ├── src/screenshots.rs    New screenshots, text recognition, edited copies
 │   ├── src/downloads.rs      Finished downloads
 │   ├── src/stats.rs          System tab: processor, memory, graphics, drives, network, busiest apps
 │   ├── src/notes.rs          Notes files
