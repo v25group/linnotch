@@ -165,7 +165,7 @@ fn watch(window: WebviewWindow, hwnd: isize, mut origin: PhysicalPosition<i32>, 
             .map(|c| ((c.x - origin.x as f64) / scale, (c.y - origin.y as f64) / scale));
         let pill = *pill.0.lock().unwrap();
         let over = !now_hidden && cursor.is_some_and(|c| in_pill(c, pill, window_w));
-        // A file dragged onto the island opens "Open with"; with Shift held it shows the formats
+        // A file dragged onto the island opens "Open with" and the Tray; with Shift held it shows the formats
         // instead, with Ctrl it pins it to the Bookshelf. Drag events don't carry modifier keys,
         // so they're reported on their own.
         let shift = platform::shift_held();
@@ -401,7 +401,7 @@ pub fn run() {
             downloads::open_download, openwith::apps_for, openwith::open_with, radio::radio_watch, radio::radio_stop,
             dev::focus_window, dev::ports, dev::stop_port, dev::open_url, dev::meters, dev::github, dev::dev_setup, dev::install_cli, dev::connect_claude, clipboard::clipboard_write,
             dev::answer_ask, dev::free_port, dev::containers, dev::stop_container, dev::shell_watch, notes::notes_list, notes::note_read, notes::note_write, notes::note_new, notes::note_import, notes::note_delete, notes::note_open, update::update_check, update::update_install,
-            focus::focus_apps, focus::focus_app, focus::focus_set, focus::focus_clear, pins::pin_info, pins::pin_open, startup_get, startup_set, quit, stats::system_now, stats::system_about])
+            focus::focus_apps, focus::focus_app, focus::focus_set, focus::focus_clear, pins::pin_info, pins::pin_open, pins::tray_copy, startup_get, startup_set, quit, stats::system_now, stats::system_about])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

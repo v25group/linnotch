@@ -17,21 +17,22 @@ export type Shot = { path: string; at: number };
 /** True while we're dragging a file out of the island, so our own drop target ignores it. */
 export const draggingOut = { current: false };
 
-export function dragOut(path: string) {
+/** Drags files into another app as copies, with `icon` (a file or a PNG data: URL) under the cursor. */
+export function dragOut(paths: string[], icon = paths[0], onError?: () => void) {
   draggingOut.current = true;
   const done = () => (draggingOut.current = false);
-  startDrag({ item: [path], icon: path }, done).catch(done);
+  startDrag({ item: paths, icon }, done).catch(() => (done(), onError?.()));
 }
 
 /** Starts a drag once the pointer has moved a few px with the button held; a plain click calls onClick. */
-function useDragOrClick(path: string, onClick?: () => void) {
+export function useDragOrClick(paths: string[], onClick?: () => void, icon?: string | null, onError?: () => void) {
   const start = useRef<{ x: number; y: number } | null>(null);
   return {
     onPointerDown: (e: React.PointerEvent) => (start.current = { x: e.clientX, y: e.clientY }),
     onPointerMove: (e: React.PointerEvent) => {
       if (start.current && Math.hypot(e.clientX - start.current.x, e.clientY - start.current.y) > 5) {
         start.current = null;
-        dragOut(path);
+        if (paths.length) dragOut(paths, icon ?? paths[0], onError);
       }
     },
     onPointerUp: () => {
@@ -126,7 +127,7 @@ function Preview({ shot, now }: { shot: Shot; now: number }) {
   const [size, setSize] = useState("");
   const [gone, setGone] = useState(false);
   const url = shotSrc(shot);
-  const drag = useDragOrClick(shot.path, () => openShot(shot));
+  const drag = useDragOrClick([shot.path], () => openShot(shot));
   if (gone) return <div className="grid h-46 place-items-center rounded-2xl bg-white/5 text-[12.5px] text-white/50">This picture can't be shown.</div>;
   return (
     <div {...drag} role="img" aria-label="Screenshot: drag it into any app, or click to open it" className="group relative h-46 cursor-grab overflow-hidden rounded-2xl bg-white/5 active:cursor-grabbing">
@@ -217,7 +218,7 @@ export function ShelfView({ shots, task, onTaskDone, onEditing }: {
 
 function Thumb({ shot, on, label, onPick }: { shot: Shot; on: boolean; label: string; onPick: () => void }) {
   return (
-    <button {...useDragOrClick(shot.path, onPick)} onKeyDown={(e) => e.key === "Enter" && onPick()} aria-label={`Screenshot, ${label}`} aria-pressed={on}
+    <button {...useDragOrClick([shot.path], onPick)} onKeyDown={(e) => e.key === "Enter" && onPick()} aria-label={`Screenshot, ${label}`} aria-pressed={on}
       className={`h-10 w-16 shrink-0 overflow-hidden rounded-[10px] bg-white/5 transition-[opacity,box-shadow] ${on ? "" : "opacity-55 hover:opacity-100"}`}
       style={{ boxShadow: on ? "0 0 0 2px rgb(255 255 255 / 0.85)" : undefined }}>
       <img src={shotSrc(shot)} alt="" loading="lazy" decoding="async" className="size-full object-cover" draggable={false} />

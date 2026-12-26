@@ -12,9 +12,11 @@ pub struct Pin {
     /// "app", "folder" or "file".
     kind: &'static str,
     icon: Option<String>,
+    /// Bytes, for files.
+    size: Option<u64>,
 }
 
-/// What to show for a path being pinned. Shortcuts stay shortcuts, so their arguments still apply.
+/// What to show for a path being pinned or kept in the Tray. Shortcuts stay shortcuts, so their arguments still apply.
 #[tauri::command]
 pub async fn pin_info(path: String) -> Result<Pin, String> {
     let p = Path::new(&path);
@@ -30,7 +32,8 @@ pub async fn pin_info(path: String) -> Result<Pin, String> {
         let part = if ext == "lnk" { p.file_stem() } else { p.file_name() };
         part.map_or_else(|| path.clone(), |n| n.to_string_lossy().into_owned())
     };
-    Ok(Pin { kind, icon: crate::openwith::path_image(&path, kind == "file"), name, path })
+    let size = p.metadata().ok().filter(|m| m.is_file()).map(|m| m.len());
+    Ok(Pin { size, kind, icon: crate::openwith::path_image(&path, kind == "file"), name, path })
 }
 
 /// Opens a pin the way a double-click in Explorer would.
@@ -40,6 +43,12 @@ pub fn pin_open(path: String) -> Result<(), String> {
         return Err("It was moved or deleted".into());
     }
     crate::platform::explorer(&path)
+}
+
+/// Puts the Tray's files on the clipboard, to paste in a folder, a mail or a chat.
+#[tauri::command]
+pub async fn tray_copy(paths: Vec<std::path::PathBuf>) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || arboard::Clipboard::new().and_then(|mut cb| cb.set().file_list(&paths)).map_err(|e| e.to_string())).await.map_err(|e| e.to_string())?
 }
 
 #[cfg(test)]
@@ -53,7 +62,9 @@ mod tests {
         assert_eq!((notepad.kind, notepad.icon.is_some()), ("app", true));
         let windows = info(r"C:\Windows").unwrap();
         assert_eq!((windows.kind, windows.name.as_str()), ("folder", "Windows"));
-        assert_eq!(info(r"C:\Windows\win.ini").unwrap().kind, "file");
+        assert_eq!(windows.size, None);
+        let ini = info(r"C:\Windows\win.ini").unwrap();
+        assert!(ini.kind == "file" && ini.size.is_some_and(|s| s > 0));
         assert!(info(r"C:\no\such\thing.txt").is_err());
     }
 }

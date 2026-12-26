@@ -2,6 +2,8 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import {
   Add01Icon,
   CropIcon,
+  InboxIcon,
+  DragDropVerticalIcon,
   ArrowTurnBackwardIcon,
   PenTool03Icon,
   ArrowUpRight01Icon,
@@ -170,6 +172,8 @@ const icons = {
   reset: ReloadIcon,
   up: ArrowUp01Icon,
   crop: CropIcon,
+  tray: InboxIcon,
+  drag: DragDropVerticalIcon,
   undo: ArrowTurnBackwardIcon,
   pen: PenTool03Icon,
   arrow: ArrowUpRight01Icon,

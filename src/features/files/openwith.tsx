@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { motion } from "motion/react";
 import { Icon, type IconName } from "../../components/icons";
+import { TrayTarget } from "../tray/tray";
 import appIcon from "../../assets/linnotch.png";
 
 export type App = { id: string; name: string; icon: string | null };
@@ -167,12 +168,15 @@ const Finding = ({ what }: { what: string }) => (
 
 export const looksLikeFile = (p = "") => /\.[^\\/.]+$/.test(p);
 
-/** The apps the dragged item can open in: drop on a tile to open it there. */
+/** The apps the dragged item can open in: drop on a tile to open it there, anywhere else to keep it
+    in the tray. */
 export function OpenWithView({ paths, apps, point }: { paths: string[]; apps: App[] | null; point: { x: number; y: number } | null }) {
   const first = paths[0] ?? "";
   const label = paths.length > 1 ? `${baseName(first)} + ${paths.length - 1} more` : baseName(first);
+  const onApp = !!point && !!appAt(point.x, point.y);
   return (
     <div className="flex flex-col gap-3 p-3.5">
+      <TrayTarget count={paths.length} hot={!!point && !onApp} />
       <div className="flex items-center gap-2.5">
         <div className="min-w-0 flex-1"><Header icon={looksLikeFile(first) ? "file" : "folder"} before="Open " label={label} after=" with" /></div>
         {looksLikeFile(first) && <span className="shrink-0 rounded-full bg-white/8 px-2 py-0.5 text-[10.5px] text-white/45">Hold Shift to convert</span>}

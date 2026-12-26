@@ -7,13 +7,14 @@ import { motion } from "motion/react";
 import { Icon, type IconName } from "../../components/icons";
 import { load, save } from "../../lib/storage";
 
-export type HoverTab = "system" | "music" | "timer" | "clipboard" | "notifications" | "shelf" | "notes" | "pins" | "dev" | "settings";
+export type HoverTab = "system" | "music" | "timer" | "clipboard" | "tray" | "notifications" | "shelf" | "notes" | "pins" | "dev" | "settings";
 
 export const DOCK: { id: HoverTab; icon: IconName; label: string }[] = [
   { id: "system", icon: "system", label: "System" },
   { id: "music", icon: "audio", label: "Music" },
   { id: "timer", icon: "timer", label: "Timer" },
   { id: "clipboard", icon: "clipboard", label: "Clipboard" },
+  { id: "tray", icon: "tray", label: "Tray" },
   { id: "notes", icon: "note", label: "Quick note" },
   { id: "notifications", icon: "bell", label: "Notifications" },
   { id: "shelf", icon: "shelf", label: "Screenshots" },

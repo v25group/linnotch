@@ -24,6 +24,7 @@ linnotch/
 │       ├── screenshots/      Screenshots: the tab and pop-up, text from a picture, the editor
 │       ├── downloads/        "Download finished" pop-up
 │       ├── files/            Drag a file in: Open with / Convert
+│       ├── tray/             Tray: files dropped on the notch, to drag out later
 │       ├── developer/        Developer tab: tasks, Claude Code, ports, GitHub, tools
 │       ├── pins/             Bookshelf: pinned apps, folders and files
 │       └── settings/         Settings tab: version, updates, look, shortcuts, which tabs show

@@ -20,6 +20,7 @@ Made by [V25Group](https://www.v25group.com/) (Venticinque Aeyon Groupe).
 | **Music** | **Now playing**: controls for Spotify, browsers and any app using Windows media controls, with cover art, seek bar, shuffle and repeat, and what linnotch played last. **Songs**: plays a music folder of your choice. **Playlists** of those songs. **Radio**: over 50,000 live stations from Radio Browser, with what's on air, favourites, and India / Tamil / genre filters. |
 | **Timer** | A dial with everything next to it. **Pomodoro**: focus, break and long break, four sessions, a to-do to work on, and the sessions you finished today. **Timer** of any length with a label, **Focus** (pick the apps you work in; any other app is minimised and pop-ups are quiet until the time is up), **Stopwatch** with laps, **Alarms**. |
 | **Clipboard** | Your last copies as cards; click one to paste it where you were. Search them, filter by text, links, images or colours, and pin what you paste often. Passwords are never kept, and API keys are hidden and forgotten after a minute. |
+| **Tray** | Files and folders you dropped on the notch. Drag one, or all of them, out into any app, or copy them to paste. The originals stay where they are. |
 | **Quick note** | Plain-text notes that save as you type. Ctrl+S saves now, Ctrl+N starts a new note. The same files open in Notepad. |
 | **Notifications** | Your notifications of the last 3 days by app, with a search, Do Not Disturb, and muting an app for a while or for good. One-time codes (OTP) can be copied in one click. Move onto a pop-up to see the last messages of that chat, open its app, mute or dismiss it. |
 | **Screenshots** | Recent screenshots with a big preview: drag one into any app, copy it, get the text out of it (read on your PC, in the languages Windows has), or edit it: crop, draw, arrows, boxes, and hiding private parts. The original is kept. |
@@ -33,7 +34,7 @@ Right-click the island → **Hide the notch** (also in Settings → About). The 
 
 While it's hidden, only what needs you comes out: timers and alarms, the next calendar event, a low battery, Claude Code waiting for an answer, and an app that Focus minimised. Right-click the bend → **Always show the notch** brings it back.
 
-**Drag a file onto the notch** to open it with any app. Songs can play right in linnotch, and text files open as notes. **Hold Shift while dragging** to convert audio, video or images to another format (the first time, linnotch offers to download FFmpeg for it). **Hold Ctrl while dragging** to pin apps, folders or files to the Bookshelf.
+**Drag files onto the notch** to keep them in the Tray, or drop one on an app to open it there. Songs can play right in linnotch, and text files open as notes. **Hold Shift while dragging** to convert audio, video or images to another format (the first time, linnotch offers to download FFmpeg for it). **Hold Ctrl while dragging** to pin apps, folders or files to the Bookshelf.
 
 ### For developers
 

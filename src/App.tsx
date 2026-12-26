@@ -26,6 +26,8 @@ import { PinDropView, PinsView, usePins } from "./features/pins/pins";
 import { SkinContext, useSkin } from "./island/kit";
 import { NoteCard, NoteFlash, NotificationsView, useNoteColor } from "./features/notifications/notifications";
 import { DevCard, DevChip, DevFlashView, DevView, useDev, useDevEnabled, useGitHub, useMeters } from "./features/developer/dev";
+import { TrayView, useTray } from "./features/tray/tray";
+import { formatSize } from "./lib/size";
 import { NotesView } from "./features/notes/notes";
 import { ShelfView, ShotCard, ShotFlash, draggingOut, useShelf, type Shot, type ShotTask } from "./features/screenshots/shelf";
 
@@ -62,13 +64,6 @@ const ICON: Record<Kind | "none", IconName> = { audio: "audio", video: "video", 
 
 const fileName = (path: string) => path.split(/[\\/]/).pop() ?? path;
 const extOf = (path: string) => (fileName(path).includes(".") ? fileName(path).split(".").pop()!.toUpperCase() : "FILE");
-
-function formatSize(bytes: number) {
-  const units = ["B", "KB", "MB", "GB"];
-  let i = 0;
-  while (bytes >= 1024 && i < units.length - 1) (bytes /= 1024), i++;
-  return `${bytes.toFixed(i === 0 || bytes >= 100 ? 0 : 1)} ${units[i]}`;
-}
 
 function formatDuration(seconds: number) {
   const s = Math.round(seconds);
@@ -167,15 +162,15 @@ function DockButton({ item, index, active, busy, badge, onClick }: {
 
 /** The floating bar under the open notch that switches what it shows. As wide as the open island at
     most (room for 11 buttons); more tabs scroll sideways, mouse wheel too. */
-function Dock({ tab, onChange, timerRunning, unread, waiting, tabs }: {
-  tab: HoverTab; onChange: (t: HoverTab) => void; timerRunning: boolean; unread: number; waiting: number; tabs: DockTabs;
+function Dock({ tab, onChange, timerRunning, trayFull, unread, waiting, tabs }: {
+  tab: HoverTab; onChange: (t: HoverTab) => void; timerRunning: boolean; trayFull: boolean; unread: number; waiting: number; tabs: DockTabs;
 }) {
   return (
     <div className="rounded-[20px] bg-black p-1" style={{ maxWidth: DOCK_MAX_WIDTH, boxShadow: "inset 0 0 0 1px rgb(255 255 255 / 0.08)" }}>
       {/* p-0.5 inside the scroll area keeps the unread badges, which sit just outside their button, from being clipped. */}
       <ScrollRow className="flex items-center gap-1 p-0.5">
       {DOCK.filter((item) => tabs.shown(item.id)).map((item, i) => (
-        <DockButton key={item.id} item={item} index={i} active={tab === item.id} busy={item.id === "timer" && timerRunning}
+        <DockButton key={item.id} item={item} index={i} active={tab === item.id} busy={(item.id === "timer" && timerRunning) || (item.id === "tray" && trayFull)}
           badge={item.id === "notifications" ? unread : item.id === "dev" ? waiting : 0} onClick={() => onChange(item.id)} />
       ))}
       </ScrollRow>
@@ -341,6 +336,7 @@ export default function App() {
   const pins = usePins();
   const skin = useSkin();
   const [ctrl, setCtrl] = useState(false);
+  const files = useTray();
   const dev = useDev(show, devTab.on);
   const github = useGitHub(show, devTab.on);
   const [shotTask, setShotTask] = useState<ShotTask | null>(null);
@@ -503,8 +499,11 @@ export default function App() {
       getCurrentWebview().onDragDropEvent(({ payload }) => {
         // A screenshot being dragged out of the shelf passes over the island first; that's not a drop for us.
         if (draggingOut.current) return;
-        setDragging(payload.type === "enter" || payload.type === "over");
-        if (payload.type === "enter") setDragPaths(payload.paths);
+        // Text or a link being dragged has no files in it: nothing to do with it here.
+        if (payload.type === "enter") {
+          setDragging(payload.paths.length > 0);
+          setDragPaths(payload.paths);
+        } else if (payload.type !== "over") setDragging(false);
         if (payload.type === "enter" || payload.type === "over") setDragPoint(payload.position);
         if (payload.type === "drop") onDrop.current(payload.paths, payload.position);
       }),
@@ -531,7 +530,7 @@ export default function App() {
     }
   }
 
-  // A drop opens the item in the app tile under the cursor; with Shift, converts it to the format tile's format.
+  // A drop opens the item in the app tile under the cursor, or keeps it in the tray; with Shift, converts it to the format tile's format.
   const onDrop = useRef((_paths: string[], _at: { x: number; y: number }) => {});
   onDrop.current = (paths, at) => {
     const path = paths[0];
@@ -549,7 +548,11 @@ export default function App() {
       return;
     }
     const app = openWithApps?.find((a) => a.id === id);
-    if (!app) return;
+    if (!app) {
+      files.add(paths);
+      openTab("tray");
+      return;
+    }
     if (app.id === ISLAND_NOTES) {
       setNoteToOpen({ path, nonce: Date.now() });
       setTab("notes");
@@ -716,6 +719,7 @@ export default function App() {
                     {tab === "music" && <MusicView section={section} onSection={setSection} player={player} local={local} library={library} radio={radio} recents={recents} playlists={playlists} />}
                     {tab === "timer" && <TimerView tools={tools} bars={playing ? <Bars playing color={player.color} /> : undefined} />}
                     {tab === "system" && <SystemView />}
+                    {tab === "tray" && <TrayView tray={files} />}
                     {tab === "clipboard" && <ClipboardView clips={clips} />}
                     {tab === "notifications" && <NotificationsView store={notes} dnd={dnd} onDnd={toggleDnd} />}
                     {tab === "shelf" && <ShelfView shots={shots} task={shotTask} onTaskDone={shotTaskDone} onEditing={onEditing} />}
@@ -843,7 +847,7 @@ export default function App() {
             exit={{ opacity: 0, y: -8, scale: 0.96, filter: "blur(4px)", transition: { duration: 0.14 } }}
             transition={{ type: "spring", stiffness: 420, damping: 30 }}
           >
-            <Dock tab={tab} onChange={setTab} timerRunning={!!tools.tool} unread={unread} waiting={dev.waiting.length} tabs={dockTabs} />
+            <Dock tab={tab} onChange={setTab} timerRunning={!!tools.tool} trayFull={files.items.length > 0} unread={unread} waiting={dev.waiting.length} tabs={dockTabs} />
           </motion.div>
         )}
       </AnimatePresence>
