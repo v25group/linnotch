@@ -1,8 +1,8 @@
-// Kit, the fox who lives in the resting notch (a baby fox is a "kit"; the linnotch logo is a fox).
-// Drawn small and simple on purpose: at ~22px a detailed fox turns to mush, so it's a round head,
-// pointy ears, a pale muzzle, eyes and a tail. Kit's mood says what's going on instead of text,
-// and when nothing is, Kit keeps busy with little things (looking around, a wander, a yawn...).
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+// Kit, the fox who lives in the resting notch (a baby fox is a "kit"). Drawn like the linnotch logo:
+// a flat head looking over its island, paws on the edge, and a tail behind it. Kit's mood says what's
+// going on instead of text, and when nothing is, Kit keeps busy with little things (looking around,
+// walking along the island, a yawn...).
+import { createContext, useContext, useEffect, useId, useRef, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { listen } from "@tauri-apps/api/event";
 import { load, save } from "../lib/storage";
@@ -10,10 +10,9 @@ import { load, save } from "../lib/storage";
 export type Mood = "idle" | "music" | "focus" | "sleep" | "worried" | "happy";
 type Activity = "rest" | "look" | "wander" | "wag" | "yawn" | "hop" | "tilt";
 
-const FUR = "#f08a4b";
-const EAR = "#b9532a";
-const MUZZLE = "#fff1e6";
-const INK = "#241a14";
+/** The gaps in the logo show what's behind it: the black notch. */
+const GAP = "#000";
+const X = 16.3; // the middle of Kit's head
 const ACTIVITIES: Activity[] = ["look", "wander", "wag", "yawn", "hop", "tilt"];
 /** How long each activity plays, in seconds. */
 const LENGTH: Record<Activity, number> = { rest: 0, look: 2.4, wander: 3.2, wag: 1.8, yawn: 1.6, hop: 1.1, tilt: 2 };
@@ -57,24 +56,28 @@ function useActivity(on: boolean): [Activity, number] {
   return state;
 }
 
-const line = { stroke: INK, strokeWidth: 1.5, strokeLinecap: "round" as const, fill: "none" };
+const line = { stroke: GAP, strokeWidth: 1.7, strokeLinecap: "round" as const, fill: "none" };
+/** The same line for both eyes, mirrored. */
+const both = (d: string, width = 1.7) => (
+  <>
+    <path d={d} {...line} strokeWidth={width} />
+    <path d={d} {...line} strokeWidth={width} transform={`translate(${X * 2} 0) scale(-1 1)`} />
+  </>
+);
 
 function Eyes({ mood, blink, activity }: { mood: Mood; blink: boolean; activity: Activity }) {
-  if (mood === "music" || mood === "happy") // eyes closed with joy: ^ ^
-    return <><path d="M10 17 q1.6 -2.2 3.2 0" {...line} /><path d="M18.8 17 q1.6 -2.2 3.2 0" {...line} /></>;
-  if (mood === "sleep" || activity === "yawn") // closed and relaxed
-    return <><path d="M10 16.4 q1.6 1.6 3.2 0" {...line} /><path d="M18.8 16.4 q1.6 1.6 3.2 0" {...line} /></>;
-  if (mood === "focus") // narrowed, concentrating
-    return <><path d="M10 16.6 h3.2" {...line} /><path d="M18.8 16.6 h3.2" {...line} /><path d="M9.8 14.4 l3.2 0.9" {...line} strokeWidth={1.1} /><path d="M22.2 14.4 l-3.2 0.9" {...line} strokeWidth={1.1} /></>;
-  const ry = blink ? 0.25 : mood === "worried" ? 1.6 : 2;
+  if (mood === "music" || mood === "happy") return both("M10 12.7 Q12.1 8.9 14.2 12.7"); // the logo's smile: ^ ^
+  if (mood === "sleep" || activity === "yawn") return both("M10 11.2 Q12.1 13.8 14.2 11.2"); // closed and relaxed
+  if (mood === "focus") return <>{both("M10.4 12.3 H13.9", 2)}{both("M10 9.4 L13.6 10.4", 1.2)}</>; // narrowed, concentrating
+  const ry = blink ? 0.4 : mood === "worried" ? 1.7 : 2.2;
   return (
     <>
       {/* Looking around: the eyes glance left, then right. */}
-      <motion.g animate={activity === "look" ? { x: [0, -1.3, -1.3, 1.3, 1.3, 0] } : { x: 0 }} transition={{ duration: LENGTH.look, times: [0, 0.15, 0.4, 0.55, 0.85, 1] }}>
-        <ellipse cx={11.6} cy={16.4} rx={1.6} ry={ry} fill={INK} />
-        <ellipse cx={20.4} cy={16.4} rx={1.6} ry={ry} fill={INK} />
+      <motion.g animate={activity === "look" ? { x: [0, -1.7, -1.7, 1.7, 1.7, 0] } : { x: 0 }} transition={{ duration: LENGTH.look, times: [0, 0.15, 0.4, 0.55, 0.85, 1] }}>
+        <ellipse cx={X - 4.1} cy={11.6} rx={1.45} ry={ry} fill={GAP} />
+        <ellipse cx={X + 4.1} cy={11.6} rx={1.45} ry={ry} fill={GAP} />
       </motion.g>
-      {mood === "worried" && <><path d="M9.8 13.6 l3 -1" {...line} strokeWidth={1.1} /><path d="M22.2 13.6 l-3 -1" {...line} strokeWidth={1.1} /></>}
+      {mood === "worried" && both("M10 9 L13 7.8", 1.2)}
     </>
   );
 }
@@ -83,10 +86,9 @@ function Eyes({ mood, blink, activity }: { mood: Mood; blink: boolean; activity:
 function Headphones({ color }: { color: string }) {
   return (
     <g>
-      <path d="M4.4 15.5 C4.4 2.8 27.6 2.8 27.6 15.5" fill="none" stroke="#2c2c2e" strokeWidth={2.4} strokeLinecap="round" />
-      <path d="M6.2 9.6 C9.4 5.2 22.6 5.2 25.8 9.6" fill="none" stroke="rgb(255 255 255 / 0.25)" strokeWidth={0.7} strokeLinecap="round" />
-      <rect x={2.2} y={12.6} width={4.6} height={7.6} rx={2.2} fill={color} />
-      <rect x={25.2} y={12.6} width={4.6} height={7.6} rx={2.2} fill={color} />
+      <path d="M6 12 C6 1.2 26.6 1.2 26.6 12" fill="none" stroke={GAP} strokeWidth={4.2} />
+      <path d="M6 12 C6 1.2 26.6 1.2 26.6 12" fill="none" stroke="#e8e8ed" strokeWidth={1.9} strokeLinecap="round" />
+      {[3.4, 24.4].map((x) => <rect key={x} x={x} y={8.6} width={4.8} height={7.8} rx={2.3} fill={color} stroke={GAP} strokeWidth={1} />)}
     </g>
   );
 }
@@ -103,22 +105,22 @@ function Floater({ children, delay = 0 }: { children: string; delay?: number }) 
 
 const loop = (duration: number) => ({ duration, repeat: Infinity, ease: "easeInOut" as const });
 
-/** Kit's whole-body motion for a mood or an activity. */
-function bodyMotion(mood: Mood, activity: Activity) {
-  if (mood === "music") return { animate: { rotate: [-7, 7, -7], y: [0, -1, 0] }, transition: loop(0.9) };
-  if (mood === "sleep") return { animate: { scale: [1, 1.04, 1] }, transition: loop(3.2) };
-  if (mood === "happy") return { animate: { y: [0, -3, 0, -1.5, 0] }, transition: { duration: 0.9, repeat: Infinity, repeatDelay: 1.2 } };
+/** How Kit's head moves for a mood or an activity; the island stays where it is. */
+function headMotion(mood: Mood, activity: Activity) {
+  if (mood === "music") return { animate: { rotate: [-6, 6, -6], y: [0, -0.8, 0] }, transition: loop(0.9) };
+  if (mood === "sleep") return { animate: { y: [3, 2.2, 3] }, transition: loop(3.2) }; // sunk behind the island, breathing
+  if (mood === "worried") return { animate: { y: 1.6 }, transition: { duration: 0.3 } };
+  if (mood === "happy") return { animate: { y: [0, -2, 0, -1, 0] }, transition: { duration: 0.9, repeat: Infinity, repeatDelay: 1.2 } };
   const t = { duration: LENGTH[activity], ease: "easeInOut" as const };
   switch (activity) {
-    case "wander": return { animate: { x: [0, -9, -9, 9, 9, 0], y: [0, -1, 0, -1, 0, 0] }, transition: { ...t, times: [0, 0.25, 0.4, 0.7, 0.85, 1] } };
-    case "hop": return { animate: { y: [0, -4, 0, -2, 0] }, transition: t };
-    case "tilt": return { animate: { rotate: [0, 13, 13, 0] }, transition: { ...t, times: [0, 0.25, 0.75, 1] } };
-    case "yawn": return { animate: { scale: [1, 1.08, 1.08, 1] }, transition: t };
-    default: return { animate: { x: 0, y: 0, rotate: 0, scale: 1 }, transition: { duration: 0.3 } };
+    case "hop": return { animate: { y: [0, 6, 6, -2, 0] }, transition: { ...t, times: [0, 0.3, 0.5, 0.75, 1] } }; // ducks, then pops up
+    case "tilt": return { animate: { rotate: [0, 11, 11, 0] }, transition: { ...t, times: [0, 0.25, 0.75, 1] } };
+    case "yawn": return { animate: { y: [0, -1, -1, 0] }, transition: t };
+    default: return { animate: { x: 0, y: 0, rotate: 0 }, transition: { duration: 0.3 } };
   }
 }
 
-/** The chosen look (About → Look), shared from App so every Kit on screen follows it. */
+/** The chosen look (Settings → Look), shared from App so every Kit on screen follows it. */
 export const SkinContext = createContext<Skin>("kit");
 
 /** Kit, drawn in the chosen look: the fox, or just its eyes. Use this everywhere; `Fox` and
@@ -127,48 +129,61 @@ export function Kit(props: { mood: Mood; size?: number; accent?: string }) {
   return useContext(SkinContext) === "eyes" ? <KitEyes {...props} /> : <Fox {...props} />;
 }
 
-export function Fox({ mood, size = 22, accent = "#ff6b9a" }: { mood: Mood; size?: number; accent?: string }) {
+export function Fox({ mood, size = 25, accent = "#ff6b9a" }: { mood: Mood; size?: number; accent?: string }) {
   const still = useReducedMotion();
+  const id = useId();
   const [activity, nonce] = useActivity(mood === "idle" && !still);
   const blink = useBlink(mood === "idle" || mood === "worried");
-  const body = still ? {} : bodyMotion(mood, activity);
   const wagging = activity === "wag" || mood === "happy" || mood === "music";
   // Now and then an ear flicks, like a fox listening.
-  const ear = still || mood !== "idle" ? {} : { animate: { rotate: [0, 0, -14, 0, 0] }, transition: { duration: 7, repeat: Infinity, times: [0, 0.8, 0.84, 0.9, 1] } };
+  const ear = still || mood !== "idle" ? {} : { animate: { rotate: [0, 0, -12, 0, 0] }, transition: { duration: 7, repeat: Infinity, times: [0, 0.8, 0.84, 0.9, 1] } };
   const width = (size * 40) / 28;
+  const fur = `url(#${id}fur)`, light = `url(#${id}light)`;
+  const walk = {
+    animate: activity === "wander" ? { x: [0, -2.4, -2.4, 2.4, 2.4, 0] } : { x: 0 },
+    transition: { duration: LENGTH.wander, times: [0, 0.25, 0.4, 0.7, 0.85, 1], ease: "easeInOut" as const },
+  };
+  const solid = { fill: fur, stroke: fur, strokeWidth: 2, strokeLinejoin: "round" as const };
 
   return (
     <span className="relative inline-grid shrink-0 place-items-center" style={{ width, height: size }} role="img" aria-label={`Kit the fox, ${mood === "idle" ? activity : mood}`}>
-      <motion.svg key={mood === "idle" ? nonce : mood} viewBox="0 0 40 28" width={width} height={size} style={{ overflow: "visible", originX: "16px", originY: "26px" }} {...body}>
-        {/* A bushy fox tail rising behind the head on the right, curving up to a white tip. Its root
-            is hidden under the head (drawn after) and it pivots there, so wagging swings the tip
-            side to side and the joint never shows. */}
-        <motion.g style={{ originX: "22px", originY: "23px" }}
-          animate={!still && wagging ? { rotate: [0, 12, -6, 12, 0] } : { rotate: 0 }}
+      <svg key={mood === "idle" ? nonce : mood} viewBox="0 0 40 28" width={width} height={size} style={{ overflow: "visible" }}>
+        <defs>
+          <linearGradient id={`${id}fur`} gradientUnits="userSpaceOnUse" x1="6" y1="2" x2="28" y2="26">
+            <stop offset="0" stopColor="#ff9450" />
+            <stop offset="1" stopColor="#e4602a" />
+          </linearGradient>
+          <linearGradient id={`${id}light`} gradientUnits="userSpaceOnUse" x1="2" y1="17" x2="30" y2="28">
+            <stop offset="0" stopColor="#ffd6ab" />
+            <stop offset="1" stopColor="#ffb06c" />
+          </linearGradient>
+        </defs>
+        {/* The tail comes up from behind the island, where it also turns, so wagging swings the tip. */}
+        <motion.g style={{ originX: 0.05, originY: 0.95 }}
+          animate={!still && wagging ? { rotate: [0, 11, -5, 11, 0] } : { rotate: 0 }}
           transition={!still && wagging ? { duration: mood === "music" ? 0.9 : 0.7, repeat: Infinity, ease: "easeInOut" } : { duration: 0.3 }}>
-          <path d="M20 25.5 C26 27.6 34.2 26 36 19 C37.5 14 36.6 8.6 33 4.4 C32 8 30.2 10.6 28.6 13 C27.5 15.5 25.5 18 22 19.6 Z" fill={FUR} />
-          {/* Shade along the inner curve, so it looks round and fluffy rather than flat. */}
-          <path d="M28.6 13 C27.5 15.5 25.5 18 22 19.6 L23.4 21.6 C27 20 29.6 17 30.8 13.6 Z" fill={EAR} opacity={0.45} />
-          <path d="M33 4.4 C35.4 6.8 36.7 9.8 36.5 12.6 C34.8 11.5 31.9 11.3 29.8 11.8 C31.2 9.8 32.4 7.4 33 4.4 Z" fill={MUZZLE} />
+          <path d="M25 23C32 23 38 18.5 38.2 11.500C38.3 7.6 36.8 4.4 34.2 2C34 5.6 32.2 8 30.4 10.400C28.2 13.4 26.5 16.5 25 23Z" fill={fur} />
+          <path d="M34.2 2C36.8 4.4 38.3 7.6 38.2 11.300C36 9.6 33.3 9.1 31.1 9.500C32.7 7.3 34 5.2 34.2 2Z" fill="#ffe3c7" />
         </motion.g>
-        <motion.g style={{ originX: "11px", originY: "10px" }} {...ear}>
-          <path d="M5.5 13 L8.6 2.2 L14.6 9.2 Z" fill={FUR} />
-          <path d="M8 10.6 L9.2 5.4 L12.2 8.8 Z" fill={EAR} />
+        {/* Walking along the island: the head and the paws go together. */}
+        <motion.g {...walk}>
+          <motion.g style={{ originX: 0.5, originY: 0.9 }} {...(still ? {} : headMotion(mood, activity))}>
+            <path d="M6.750 22V14.600Q6.9 8.5 8.3 3.400L13.6 7Q16.3 6.4 19 7L24.3 3.400Q25.7 8.5 25.850 14.600V22Z" fill={GAP} stroke={GAP} strokeWidth={4.4} strokeLinejoin="round" />
+            <motion.path d="M8.3 3.400L13.6 7L13 11L7.3 10Z" {...solid} style={{ originX: 0.5, originY: 1 }} {...ear} />
+            <path d="M24.3 3.400L19 7L19.6 11L25.3 10Z" {...solid} />
+            <path d="M6.750 22V14.600Q6.8 11 7.4 8L13.6 7Q16.3 6.4 19 7L25.2 8Q25.8 11 25.850 14.600V22Z" {...solid} />
+            <Eyes mood={mood} blink={blink} activity={activity} />
+            {activity === "yawn" && (
+              <motion.ellipse cx={X} cy={14.8} rx={1.5} fill={GAP} initial={{ ry: 0 }} animate={{ ry: [0, 1.7, 1.7, 0] }} transition={{ duration: LENGTH.yawn }} />
+            )}
+            {mood === "music" && <Headphones color={accent} />}
+          </motion.g>
         </motion.g>
-        {/* Tilting the head, the other ear perks up. */}
-        <motion.g style={{ originX: "21px", originY: "10px" }} animate={activity === "tilt" ? { rotate: [0, 10, 10, 0] } : { rotate: 0 }} transition={{ duration: LENGTH.tilt }}>
-          <path d="M26.5 13 L23.4 2.2 L17.4 9.2 Z" fill={FUR} />
-          <path d="M24 10.6 L22.8 5.4 L19.8 8.8 Z" fill={EAR} />
+        <rect x={2} y={18.4} width={28.6} height={9.4} rx={4.7} fill={light} stroke={GAP} strokeWidth={2} paintOrder="stroke" />
+        <motion.g {...walk}>
+          {[X - 6.8, X + 6.8].map((x) => <rect key={x} x={x - 2.2} y={16.8} width={4.4} height={5.2} rx={2.2} fill={fur} stroke={GAP} strokeWidth={2} paintOrder="stroke" />)}
         </motion.g>
-        <ellipse cx={16} cy={17.2} rx={11.4} ry={9.2} fill={FUR} />
-        <ellipse cx={16} cy={21.4} rx={6.6} ry={4.6} fill={MUZZLE} />
-        <Eyes mood={mood} blink={blink} activity={activity} />
-        <ellipse cx={16} cy={19.6} rx={1.4} ry={1} fill={INK} />
-        {activity === "yawn" && (
-          <motion.ellipse cx={16} cy={22.6} rx={1.6} fill="#7a2f1d" initial={{ ry: 0 }} animate={{ ry: [0, 1.8, 1.8, 0] }} transition={{ duration: LENGTH.yawn }} />
-        )}
-        {mood === "music" && <Headphones color={accent} />}
-      </motion.svg>
+      </svg>
       {!still && mood === "sleep" && <Floater>z</Floater>}
       {!still && mood === "music" && <><Floater>♪</Floater><Floater delay={1.2}>♫</Floater></>}
     </span>

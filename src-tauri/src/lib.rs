@@ -97,7 +97,7 @@ fn startup_get() -> bool {
     platform::starts_with_windows()
 }
 
-/// Settings → About's switch: the same setting as the tray menu's.
+/// Settings → General's switch: the same setting as the tray menu's.
 #[tauri::command]
 fn startup_set(app: tauri::AppHandle, on: bool) -> bool {
     platform::set_start_with_windows(on);
@@ -286,10 +286,8 @@ fn tray(app: &tauri::App) -> tauri::Result<()> {
     let menu = Menu::with_items(app, &[&version, &PredefinedMenuItem::separator(app)?, &startup, &issue, &PredefinedMenuItem::separator(app)?, &quit])?;
     let check = startup.clone();
     app.manage(StartupItem(startup.clone()));
-    let mut tray = TrayIconBuilder::with_id("main").tooltip("linnotch").menu(&menu).show_menu_on_left_click(true);
-    if let Some(icon) = app.default_window_icon() {
-        tray = tray.icon(icon.clone());
-    }
+    // Its own simple picture: the app icon has too much detail for 16 px.
+    let tray = TrayIconBuilder::with_id("main").icon(tauri::include_image!("icons/tray.png")).tooltip("linnotch").menu(&menu).show_menu_on_left_click(true);
     tray.on_menu_event(move |app, event| match event.id().as_ref() {
         "startup" => {
             // The check mark flips by itself on click; make the setting follow it.
