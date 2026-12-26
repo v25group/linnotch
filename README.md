@@ -17,9 +17,7 @@ Made by [V25Group](https://www.v25group.com/) (Venticinque Aeyon Groupe).
 | Tab | What's in it |
 | --- | --- |
 | **System** | How busy your PC is: processor, memory, graphics, storage and battery on a dial, the apps using it most, network speed, and how long it has been on. Only measured while the tab is open. |
-| **Now playing** | Controls for Spotify, browsers and any app using Windows media controls: cover art, seek bar, shuffle and repeat. |
-| **Library** | Plays a music folder of your choice, with covers. |
-| **Radio** | Over 50,000 live stations from Radio Browser, with what's on air, favourites, and India / Tamil / genre filters. |
+| **Music** | **Now playing**: controls for Spotify, browsers and any app using Windows media controls, with cover art, seek bar, shuffle and repeat, and what linnotch played last. **Songs**: plays a music folder of your choice. **Playlists** of those songs. **Radio**: over 50,000 live stations from Radio Browser, with what's on air, favourites, and India / Tamil / genre filters. |
 | **Timer** | A dial with everything next to it. **Pomodoro**: focus, break and long break, four sessions, a to-do to work on, and the sessions you finished today. **Timer** of any length with a label, **Focus** (pick the apps you work in; any other app is minimised and pop-ups are quiet until the time is up), **Stopwatch** with laps, **Alarms**. |
 | **Clipboard** | Your last copies; click one to paste it where you were. Passwords are never kept, and API keys are hidden and forgotten after a minute. |
 | **Quick note** | Plain-text notes that save as you type. Ctrl+S saves now, Ctrl+N starts a new note. The same files open in Notepad. |
@@ -56,7 +54,7 @@ Hold **Ctrl + Alt**, then:
 | N | Next song | V | Clipboard |
 | B | Previous song | S | Screenshots |
 | I | Open / close the island | D | Developer |
-| L | Music library | F | Radio (FM) |
+| L | Songs | F | Radio (FM) |
 
 If another app already uses one of these, linnotch skips that one and the rest still work.
 

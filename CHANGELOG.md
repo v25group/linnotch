@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **One Music tab** in place of Now playing, Library and Radio, with the look of System and Timer. The cover sits inside a dial that lights up in its colours as the song goes. The buttons at the top switch between **Now playing**, **Songs**, **Playlists** and **Radio**, and a small player stays at the bottom while you browse. Your music folder and favourite stations are kept.
+- **Playlists:** press + next to a song to put it in one. **Recent** songs and stations are under the player, one click to play again. Both are for music linnotch plays itself, not for Spotify's or a browser's.
+- **The island opens on the System tab** when nothing is playing, instead of the Timer. During a song it still opens on Now playing.
 - **The desktop dock (beta) is gone for now,** so linnotch can get better at being a notch first. If you had it on, your Windows taskbar comes back by itself with this update.
 - **Converting files works without installing anything yourself.** It needs FFmpeg, and on a PC without it linnotch only said so, with a command to type. Now it offers to download it (105 MB, once), checks it, and carries on with your file.
 - **Fixed:** the notch stayed on top of full-screen videos when the browser had been maximized before. It now hides for full-screen videos, games and presentations, stays hidden while you use another monitor or a small window on top, and comes back when full screen ends (unless you chose **Hide the notch**).

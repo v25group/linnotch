@@ -15,7 +15,7 @@ linnotch/
 │   ├── lib/                  Small helpers: storage (localStorage that never throws)
 │   ├── island/               The resting notch, its pop-ups (battery, volume, notifications…), hiding it and its menu
 │   └── features/             One folder per tab or feature
-│       ├── music/            Now playing, local library + player, radio
+│       ├── music/            The Music tab (view.tsx): now playing, songs + player, playlists, radio
 │       ├── system/           System tab: how busy the PC is
 │       ├── timer/            Timer, Pomodoro, stopwatch, alarms (+ the text parsers)
 │       ├── clipboard/        Clipboard history (+ the smart JSON/JWT/… detector)

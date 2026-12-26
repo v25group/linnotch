@@ -7,13 +7,11 @@ import { motion } from "motion/react";
 import { Icon, type IconName } from "../../components/icons";
 import { load, save } from "../../lib/storage";
 
-export type HoverTab = "system" | "music" | "library" | "radio" | "timer" | "clipboard" | "notifications" | "shelf" | "notes" | "pins" | "dev" | "settings";
+export type HoverTab = "system" | "music" | "timer" | "clipboard" | "notifications" | "shelf" | "notes" | "pins" | "dev" | "settings";
 
 export const DOCK: { id: HoverTab; icon: IconName; label: string }[] = [
   { id: "system", icon: "system", label: "System" },
-  { id: "music", icon: "audio", label: "Now playing" },
-  { id: "library", icon: "library", label: "Library" },
-  { id: "radio", icon: "radio", label: "Radio" },
+  { id: "music", icon: "audio", label: "Music" },
   { id: "timer", icon: "timer", label: "Timer" },
   { id: "clipboard", icon: "clipboard", label: "Clipboard" },
   { id: "notes", icon: "note", label: "Quick note" },
@@ -27,15 +25,28 @@ export const DOCK: { id: HoverTab; icon: IconName; label: string }[] = [
 const KEY = "island.hiddenTabs"; // hidden rather than shown, so tabs added later appear by themselves
 const HIDDEN_AT_FIRST: HoverTab[] = ["pins"];
 export const MIN_TABS = 4;
+const MERGED = "island.musicMerged";
+
+function loadHidden(): HoverTab[] {
+  let hidden: string[] = HIDDEN_AT_FIRST;
+  try {
+    const saved = JSON.parse(load(KEY) ?? "null");
+    if (Array.isArray(saved)) hidden = saved;
+  } catch {
+    // unreadable: the tabs a new install shows
+  }
+  // Up to 1.0.0 Library and Radio were tabs of their own: Music stays hidden only if all three were.
+  if (!load(MERGED)) {
+    const all = ["music", "library", "radio"].every((id) => hidden.includes(id));
+    hidden = hidden.filter((id) => id !== "library" && id !== "radio" && (id !== "music" || all));
+    save(KEY, JSON.stringify(hidden));
+    save(MERGED, "1");
+  }
+  return hidden as HoverTab[];
+}
 
 export function useDockTabs(dev: { on: boolean; toggle: () => void }) {
-  const [hidden, setHidden] = useState<HoverTab[]>(() => {
-    try {
-      return JSON.parse(load(KEY) ?? "null") ?? HIDDEN_AT_FIRST;
-    } catch {
-      return HIDDEN_AT_FIRST;
-    }
-  });
+  const [hidden, setHidden] = useState<HoverTab[]>(loadHidden);
   const shown = (id: HoverTab) => (id === "dev" ? dev.on : !hidden.includes(id));
   const count = DOCK.filter((t) => shown(t.id)).length;
   /** Whether its switch can be flipped: Settings can't go, and the dock keeps MIN_TABS. */

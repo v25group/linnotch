@@ -7,6 +7,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { Icon, type IconName } from "../../components/icons";
 import { clockText, useNow } from "../../island/system";
 import { useTip } from "../../components/tooltip";
+import { Dial, Panel } from "../../components/dial";
 
 export type Media = {
   title: string; artist: string; album: string; app: string; playing: boolean;
@@ -225,9 +226,9 @@ function Seek({ player }: { player: Player }) {
   );
 }
 
-/** The album art, blurred and dimmed, behind the whole player. It fades out towards the top so
+/** The album art, blurred and dimmed, behind the whole Music tab. It fades out towards the top so
     the notch's top edge stays black and keeps meeting the ears cleanly. */
-function Ambient({ src }: { src: string | null }) {
+export function Ambient({ src }: { src: string | null }) {
   return (
     <div className="pointer-events-none absolute -inset-3 -z-10 overflow-hidden"
       style={{ maskImage: "linear-gradient(to bottom, transparent, #000 45%)" }}>
@@ -256,61 +257,68 @@ function LiveBadge({ playing, info }: { playing: boolean; info: string }) {
 
 const REPEAT_TIP = ["Repeat", "Repeat this song", "Repeat all"];
 
-/** The player in the hover view: big art on the left; title, seek bar and controls beside it. */
+/** Play or pause, in the song's colour. */
+export function PlayButton({ player, size = 40 }: { player: Player; size?: number }) {
+  const { media, color } = player;
+  if (!media) return null;
+  return (
+    <motion.button onClick={() => player.control("toggle")} aria-label={media.playing ? "Pause" : "Play"}
+      className="grid shrink-0 place-items-center rounded-full text-black"
+      style={{ width: size, height: size, background: `linear-gradient(to bottom, color-mix(in srgb, ${color} 55%, #fff), ${color})`, boxShadow: `0 0 ${size / 2}px color-mix(in srgb, ${color} 45%, transparent)` }}
+      whileHover={{ scale: 1.06 }} whileTap={{ scale: 0.9 }}>
+      <AnimatePresence mode="popLayout" initial={false}>
+        <motion.span key={media.playing ? "pause" : "play"} className="grid"
+          initial={{ scale: 0.4, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.4, opacity: 0 }}
+          transition={{ type: "spring", stiffness: 600, damping: 30 }}>
+          <Icon name={media.playing ? "pause" : "play"} size={size * 0.45} />
+        </motion.span>
+      </AnimatePresence>
+    </motion.button>
+  );
+}
+
+/** The player: the cover inside the dial, whose ticks light up as the song goes; title, seek bar and
+    controls beside it. */
 export function PlayerCard({ player }: { player: Player }) {
   const { media, art, color, position } = player;
   if (!media) return null;
   const spotify = media.app === "Spotify";
   const badge: IconName = spotify ? "spotify" : media.app === "linnotch" ? "library" : media.app === "Radio" ? "radio" : "audio";
+  // A station has no length: its dial is lit while it's on.
+  const turns = media.live ? (media.playing ? 1 : 0) : media.duration > 0 ? Math.min(position / media.duration, 1) : 0;
   return (
-    <div className="relative flex items-center gap-4">
-      <Ambient src={art} />
+    <Panel dial={
       <div className="relative shrink-0">
-        <div className="rounded-[20px]" style={{ boxShadow: "0 10px 28px rgb(0 0 0 / 0.55)" }}>
-          <Art src={art} size={104} radius={20} />
-        </div>
-        <div className="absolute -right-1.5 -bottom-1.5 grid size-6.5 place-items-center rounded-full bg-black"
+        <Dial role="img" turns={turns} time={media.live ? "Live" : clockText(position)} caption={media.title} live={media.playing}
+          tone={[`color-mix(in srgb, ${color} 60%, #000)`, color]} face={<Art src={art} size={96} radius={48} />} />
+        <div className="absolute right-0.5 bottom-0.5 grid size-6.5 place-items-center rounded-full bg-black"
           style={{ color: spotify ? "#1ed760" : "#fff" }} {...useTip(media.app)}>
           <Icon name={badge} size={15} />
         </div>
       </div>
-      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-        <div className="flex items-start gap-2">
-          <div className="min-w-0 flex-1">
-            <Marquee text={media.title} className="text-[15px] font-semibold" />
-            <div className="truncate text-[12.5px] text-white/60">{media.artist || media.album || media.app}</div>
-          </div>
-          <div className="pt-1"><Bars playing={media.playing} color={color} height={16} /></div>
-        </div>
-        {media.live ? <LiveBadge playing={media.playing} info={media.album} /> : <Seek player={player} />}
-        <div className="-mx-1 flex items-center justify-between">
-          {media.shuffle !== null ? (
-            <Control icon="shuffle" size={16} tip="Shuffle" active={media.shuffle} color={color} onClick={() => player.control("shuffle")} />
-          ) : media.can_seek ? (
-            <Control icon="back15" size={16} tip="Back 15 seconds" onClick={() => player.seek(position - 15_000)} />
-          ) : <span className="size-9" />}
-          <Control icon="previous" size={18} onClick={() => player.control("previous")} disabled={!media.can_previous} />
-          <motion.button onClick={() => player.control("toggle")} aria-label={media.playing ? "Pause" : "Play"}
-            className="grid size-10 place-items-center rounded-full bg-white text-black"
-            style={{ boxShadow: `0 0 22px color-mix(in srgb, ${color} 45%, transparent)` }} whileHover={{ scale: 1.06 }} whileTap={{ scale: 0.9 }}>
-            <AnimatePresence mode="popLayout" initial={false}>
-              <motion.span key={media.playing ? "pause" : "play"} className="grid"
-                initial={{ scale: 0.4, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.4, opacity: 0 }}
-                transition={{ type: "spring", stiffness: 600, damping: 30 }}>
-                <Icon name={media.playing ? "pause" : "play"} size={18} />
-              </motion.span>
-            </AnimatePresence>
-          </motion.button>
-          <Control icon="next" size={18} onClick={() => player.control("next")} disabled={!media.can_next} />
-          {media.repeat !== null ? (
-            <Control icon={media.repeat === 1 ? "repeatOne" : "repeat"} size={16} tip={REPEAT_TIP[media.repeat] ?? "Repeat"}
-              active={media.repeat !== 0} color={color} onClick={() => player.control("repeat")} />
-          ) : media.can_seek ? (
-            <Control icon="forward15" size={16} tip="Forward 15 seconds" onClick={() => player.seek(position + 15_000)} />
-          ) : <span className="size-9" />}
-        </div>
+    }>
+      <div className="min-w-0">
+        <Marquee text={media.title} className="text-[15px] font-semibold" />
+        <div className="truncate text-[12px] text-white/60">{media.artist || media.album || media.app}</div>
       </div>
-    </div>
+      {media.live ? <LiveBadge playing={media.playing} info={media.album} /> : <Seek player={player} />}
+      <div className="-mx-1 flex items-center justify-between">
+        {media.shuffle !== null ? (
+          <Control icon="shuffle" size={16} tip="Shuffle" active={media.shuffle} color={color} onClick={() => player.control("shuffle")} />
+        ) : media.can_seek ? (
+          <Control icon="back15" size={16} tip="Back 15 seconds" onClick={() => player.seek(position - 15_000)} />
+        ) : <span className="size-9" />}
+        <Control icon="previous" size={18} onClick={() => player.control("previous")} disabled={!media.can_previous} />
+        <PlayButton player={player} />
+        <Control icon="next" size={18} onClick={() => player.control("next")} disabled={!media.can_next} />
+        {media.repeat !== null ? (
+          <Control icon={media.repeat === 1 ? "repeatOne" : "repeat"} size={16} tip={REPEAT_TIP[media.repeat] ?? "Repeat"}
+            active={media.repeat !== 0} color={color} onClick={() => player.control("repeat")} />
+        ) : media.can_seek ? (
+          <Control icon="forward15" size={16} tip="Forward 15 seconds" onClick={() => player.seek(position + 15_000)} />
+        ) : <span className="size-9" />}
+      </div>
+    </Panel>
   );
 }
 

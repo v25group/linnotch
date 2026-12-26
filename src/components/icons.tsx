@@ -1,6 +1,8 @@
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   Add01Icon,
+  ArrowLeft01Icon,
+  Playlist01Icon,
   BookOpen02Icon,
   DashboardSquareSettingIcon,
   Pin02Icon,
@@ -158,6 +160,8 @@ const icons = {
   target: Target02Icon,
   reset: ReloadIcon,
   up: ArrowUp01Icon,
+  back: ArrowLeft01Icon,
+  playlist: Playlist01Icon,
   eye: ViewIcon,
   power: PowerIcon,
   drive: HardDriveIcon,

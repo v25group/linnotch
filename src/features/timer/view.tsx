@@ -5,7 +5,7 @@ import { motion } from "motion/react";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { Icon, type IconName } from "../../components/icons";
-import { BLUE, Dial, GREEN, Now, Panel, WARM, atText, type Tone } from "../../components/dial";
+import { BLUE, Dial, GREEN, Now, Panel, WARM, atText, type Tone, Sections } from "../../components/dial";
 import { useTip } from "../../components/tooltip";
 import { load, save } from "../../lib/storage";
 import { clockText } from "../../island/system";
@@ -101,9 +101,7 @@ export function TimerView({ tools, bars }: { tools: Tools; bars?: React.ReactNod
       <div className="flex h-6 items-center gap-2">
         <div className="text-[13px] font-semibold">{MODES.find((m) => m.id === mode)!.label}</div>
         <div className="flex min-w-0 flex-1 items-center justify-center gap-2.5"><Now />{bars}</div>
-        <div className="flex gap-0.5 rounded-full bg-white/6 p-0.5">
-          {MODES.map((m) => <ModeButton key={m.id} {...m} on={mode === m.id} count={m.id === "alarms" ? tools.alarms.length : 0} onClick={() => pick(m.id)} />)}
-        </div>
+        <Sections id="timer-mode" items={MODES} value={mode} onPick={pick} counts={{ alarms: tools.alarms.length }} />
       </div>
       {mode === "pomodoro" ? <Pomodoro tools={tools} busy={!!busy} /> : mode === "timer" ? <Countdown tools={tools} busy={!!busy} />
         : mode === "focus" ? (tool?.mode === "focus" ? <Running tools={tools} /> : <FocusSetup tools={tools} busy={!!busy} />)
@@ -115,17 +113,6 @@ export function TimerView({ tools, bars }: { tools: Tools; bars?: React.ReactNod
         </button>
       )}
     </div>
-  );
-}
-
-function ModeButton({ label, icon, on, count, onClick }: { label: string; icon: IconName; on: boolean; count: number; onClick: () => void }) {
-  return (
-    <button onClick={onClick} aria-label={label} aria-pressed={on} {...useTip(label)}
-      className={`relative grid h-5 w-6.5 place-items-center rounded-full transition-colors ${on ? "text-white" : "text-white/45 hover:text-white/85"}`}>
-      {on && <motion.span layoutId="timer-mode" className="absolute inset-0 rounded-full bg-white/16" transition={{ type: "spring", stiffness: 500, damping: 36 }} />}
-      <span className="relative"><Icon name={icon} size={12.5} /></span>
-      {count > 0 && <span className="absolute top-0.5 right-1 size-1.5 rounded-full bg-[#ffa04d]" />}
-    </button>
   );
 }
 

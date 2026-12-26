@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "motion/react";
 import { Icon } from "../../components/icons";
 import { Bars } from "./media";
-import { type LocalPlayer, type Track } from "./library";
+import { SearchBox, type LocalPlayer, type Track } from "./library";
 import { load, save } from "../../lib/storage";
 import { Kit } from "../../island/kit";
 
@@ -31,7 +31,7 @@ async function api<T>(path: string): Promise<T> {
 }
 
 /** Tells the directory a station was played, which keeps its popularity ranking honest. */
-const countClick = (uuid: string) => api(`/json/url/${encodeURIComponent(uuid)}`).catch(() => {});
+export const countClick = (uuid: string) => api(`/json/url/${encodeURIComponent(uuid)}`).catch(() => {});
 
 /** Anyone can add a station to the directory, so only web addresses are used from it. */
 const isWeb = (url?: string | null) => /^https?:\/\//i.test(url ?? "");
@@ -189,17 +189,17 @@ export function useRadio() {
 
 export type Radio = ReturnType<typeof useRadio>;
 
-function StationLogo({ src }: { src?: string }) {
+export function StationLogo({ src, className = "size-9 rounded-[10px]" }: { src?: string; className?: string }) {
   const [failed, setFailed] = useState(false);
   useEffect(() => setFailed(false), [src]);
   return (
-    <span className="grid size-9 shrink-0 place-items-center overflow-hidden rounded-[10px] bg-white/8 text-white/40">
+    <span className={`grid shrink-0 place-items-center overflow-hidden bg-white/8 text-white/40 ${className}`}>
       {src && !failed ? <img src={src} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" className="size-full object-cover" onError={() => setFailed(true)} /> : <Icon name="radio" size={17} />}
     </span>
   );
 }
 
-export function RadioView({ radio, local }: { radio: Radio; local: LocalPlayer }) {
+export function RadioView({ radio, local, listHeight }: { radio: Radio; local: LocalPlayer; listHeight: number }) {
   const chips = useRef<HTMLDivElement>(null);
   const list = radio.list ?? [];
   const favorite = useMemo(() => new Set(radio.favorites.map((f) => f.path)), [radio.favorites]);
@@ -211,16 +211,7 @@ export function RadioView({ radio, local }: { radio: Radio; local: LocalPlayer }
 
   return (
     <div className="flex flex-col gap-2.5">
-      <label className="flex h-8 items-center gap-2 rounded-full bg-white/8 px-3 text-white/45 focus-within:bg-white/12">
-        <Icon name="search" size={14} />
-        <input value={radio.query} onChange={(e) => radio.setQuery(e.target.value)} placeholder="Search 50,000+ radio stations"
-          className="min-w-0 flex-1 bg-transparent text-[12.5px] text-white outline-none placeholder:text-white/35" />
-        {radio.query && (
-          <button onClick={() => radio.setQuery("")} aria-label="Clear search" className="grid text-white/45 hover:text-white">
-            <Icon name="close" size={13} />
-          </button>
-        )}
-      </label>
+      <div className="flex"><SearchBox value={radio.query} onChange={radio.setQuery} placeholder="Search 50,000+ radio stations" /></div>
 
       {!radio.query.trim() && (
         <div ref={chips} className="no-scrollbar -mx-0.5 flex gap-1.5 overflow-x-auto px-0.5"
@@ -252,7 +243,7 @@ export function RadioView({ radio, local }: { radio: Radio; local: LocalPlayer }
           {radio.showingFavorites ? (
             <>
               <Kit mood="idle" size={26} />
-          <div>No favorite stations yet.</div>
+              <div>No favorite stations yet.</div>
               <div className="text-[11.5px] text-white/35">Tap the heart next to a station to keep it here.</div>
             </>
           ) : (
@@ -260,7 +251,7 @@ export function RadioView({ radio, local }: { radio: Radio; local: LocalPlayer }
           )}
         </div>
       ) : (
-        <div className="no-scrollbar -mx-1 max-h-52 overflow-y-auto" onWheel={(e) => e.stopPropagation()}
+        <div className="no-scrollbar -mx-1 overflow-y-auto" style={{ maxHeight: listHeight }} onWheel={(e) => e.stopPropagation()}
           onScroll={(e) => {
             const el = e.currentTarget;
             if (radio.hasMore && el.scrollTop + el.clientHeight > el.scrollHeight - 160) radio.more?.();

@@ -7,7 +7,7 @@ export const SHORTCUTS = [
   { key: "N", action: "Next song" },
   { key: "B", action: "Previous song" },
   { key: "I", action: "Open / close island" },
-  { key: "L", action: "Music library" },
+  { key: "L", action: "Songs" },
   { key: "F", action: "Radio" },
   { key: "T", action: "Timer" },
   { key: "V", action: "Clipboard history" },

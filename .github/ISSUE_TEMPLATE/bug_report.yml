@@ -30,7 +30,7 @@ body:
       label: Which part?
       options:
         - The notch / pop-ups
-        - Now playing / Library / Radio
+        - Music (now playing, songs, playlists, radio)
         - Timer
         - System
         - Clipboard

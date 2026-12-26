@@ -1,5 +1,9 @@
-// The look the Timer and System tabs share: a dial of lit ticks on the left, controls on its right.
+// The look the Timer, System and Music tabs share: a header with section buttons, and a dial of lit
+// ticks on the left with controls on its right.
+import { motion } from "motion/react";
 import { useNow } from "../island/system";
+import { Icon, type IconName } from "./icons";
+import { useTip } from "./tooltip";
 
 export const atText = (at: number) => new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }).toUpperCase();
 
@@ -13,9 +17,10 @@ export const YELLOW: Tone = ["#e8930c", "#ffd86b"];
 const SIZE = 122;
 const TICKS = 60;
 
-/** The dial. `turns` is how far round it is: 1 is a full circle, and a stopwatch goes past it. */
-export function Dial({ turns, time, caption, tone = WARM, live, role = "timer" }: {
-  turns: number; time: string; caption: string; tone?: Tone; live: boolean; role?: "timer" | "img";
+/** The dial. `turns` is how far round it is: 1 is a full circle, and a stopwatch goes past it.
+    `face` is a round picture shown in place of the time and caption, which are still read out. */
+export function Dial({ turns, time, caption, tone = WARM, live, role = "timer", face }: {
+  turns: number; time: string; caption: string; tone?: Tone; live: boolean; role?: "timer" | "img"; face?: React.ReactNode;
 }) {
   const c = SIZE / 2, lit = Math.round((turns % 1 || (turns >= 1 ? 1 : 0)) * TICKS);
   return (
@@ -40,11 +45,33 @@ export function Dial({ turns, time, caption, tone = WARM, live, role = "timer" }
           <circle cx={c} cy={7} r={5} fill="#fff" stroke={tone[1]} strokeWidth={2} style={{ filter: `drop-shadow(0 0 ${live ? 7 : 3}px ${tone[1]})`, transition: "stroke 0.25s" }} />
         </g>
       </svg>
-      <div className="absolute inset-0 flex flex-col items-center justify-center">
+      {face ? <div className="absolute inset-3.25 grid place-items-center overflow-hidden rounded-full">{face}</div> : <div className="absolute inset-0 flex flex-col items-center justify-center">
         <div className={`leading-none font-semibold tracking-tight tabular-nums ${time.length > 6 ? "text-[18px]" : "text-[25px]"}`}>{time}</div>
         <div className="mt-1 max-w-19 truncate text-[8.5px] font-semibold tracking-[0.14em] uppercase" style={{ color: tone[1] }}>{caption}</div>
-      </div>
+      </div>}
     </div>
+  );
+}
+
+/** The section buttons at the right of the header. `counts` puts a dot on the ones that have something. */
+export function Sections<T extends string>({ id, items, value, onPick, counts }: {
+  id: string; items: { id: T; label: string; icon: IconName }[]; value: T; onPick: (v: T) => void; counts?: Partial<Record<T, number>>;
+}) {
+  return (
+    <div className="flex gap-0.5 rounded-full bg-white/6 p-0.5">
+      {items.map((s) => <Section key={s.id} group={id} label={s.label} icon={s.icon} on={value === s.id} count={counts?.[s.id] ?? 0} onClick={() => onPick(s.id)} />)}
+    </div>
+  );
+}
+
+function Section({ group, label, icon, on, count, onClick }: { group: string; label: string; icon: IconName; on: boolean; count: number; onClick: () => void }) {
+  return (
+    <button onClick={onClick} aria-label={label} aria-pressed={on} {...useTip(label)}
+      className={`relative grid h-5 w-6.5 place-items-center rounded-full transition-colors ${on ? "text-white" : "text-white/45 hover:text-white/85"}`}>
+      {on && <motion.span layoutId={group} className="absolute inset-0 rounded-full bg-white/16" transition={{ type: "spring", stiffness: 500, damping: 36 }} />}
+      <span className="relative"><Icon name={icon} size={12.5} /></span>
+      {count > 0 && <span className="absolute top-0.5 right-1 size-1.5 rounded-full bg-[#ffa04d]" />}
+    </button>
   );
 }
 

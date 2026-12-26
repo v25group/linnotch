@@ -5,12 +5,12 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { AnimatePresence, motion } from "motion/react";
 import { Icon, type IconName } from "./components/icons";
 import { TooltipLayer, useTip } from "./components/tooltip";
-import { Bars, PlayerCard, TrackFlash, useMedia } from "./features/music/media";
-import { LibraryView, useLibrary, useLocalPlayer, type Track } from "./features/music/library";
+import { Bars, TrackFlash, useMedia } from "./features/music/media";
+import { useLibrary, useLocalPlayer, type Track } from "./features/music/library";
 import { SettingsView, UpdateFlash, useUpdater } from "./features/settings/settings";
-import { Kit } from "./island/kit";
 import { BEND, Bend, EDGE, IslandMenu, menuBox, useTucked, type MenuAt, type MenuItem } from "./island/hide";
-import { RadioView, useRadio } from "./features/music/radio";
+import { useRadio } from "./features/music/radio";
+import { MusicView, usePlaylists, useRecents, type MusicSection } from "./features/music/view";
 import { CONVERT, ConvertView, ISLAND_NOTES, ISLAND_PLAYER, OpenWithView, appAt, looksLikeFile, useOpenWith, withIslandPlayer } from "./features/files/openwith";
 import { COLOR, Collapsed, FlashView, NoteCard, chime, flashColor, useSystem, type Flash } from "./island/system";
 import { FocusFlash, useTools, type Ding } from "./features/timer/timer";
@@ -53,7 +53,7 @@ const TRAY_WIDTH = 488; // notch width + the row's 4px side padding
 // Panel widths per view; heights come from measuring the content.
 // Never narrower than the resting notch, so opening it only ever grows it.
 const PLAYER_WIDTH = 440;
-const DOCK_MAX_WIDTH = 448; // 11 buttons of 36px with 4px gaps, plus padding
+const DOCK_MAX_WIDTH = 448; // room for 11 buttons of 36px with 4px gaps, plus padding
 const WIDTH = { held: PLAYER_WIDTH, openwith: PLAYER_WIDTH, pin: PLAYER_WIDTH, convert: PLAYER_WIDTH, hint: PLAYER_WIDTH, flash: COLLAPSED.width, ready: 480, needs: 420, converting: COLLAPSED.width, done: 420, error: 420 };
 
 const ACCENT: Record<Kind | "none", string> = { audio: "#ff6b9a", video: "#5ab8ff", image: "#4fd18b", none: "#a1a1aa" };
@@ -165,7 +165,7 @@ function DockButton({ item, index, active, busy, badge, onClick }: {
 }
 
 /** The floating bar under the open notch that switches what it shows. As wide as the open island at
-    most (11 buttons); more tabs scroll sideways, mouse wheel too. */
+    most (room for 11 buttons); more tabs scroll sideways, mouse wheel too. */
 function Dock({ tab, onChange, timerRunning, unread, waiting, tabs }: {
   tab: HoverTab; onChange: (t: HoverTab) => void; timerRunning: boolean; unread: number; waiting: number; tabs: DockTabs;
 }) {
@@ -363,6 +363,8 @@ export default function App() {
   const local = useLocalPlayer(onTrackChange, pauseSystem);
   const library = useLibrary();
   const radio = useRadio();
+  const recents = useRecents(local);
+  const playlists = usePlaylists();
   // The island's own player wins while it plays, or when nothing else is playing.
   const player = local.media && (local.media.playing || !system.media?.playing) ? local : system;
   // A timer or alarm pauses whatever's playing so it can be heard, and plays it again once its
@@ -387,10 +389,13 @@ export default function App() {
   // and no file is being converted.
   const updater = useUpdater(() => !hovered && !local.media?.playing && stage.kind !== "converting", useCallback((version: string) => show({ kind: "update", version }), [show]));
 
-  // What opens on hover: Now playing during a song, else the timer, else the first tab in the dock.
+  // What opens on a click: Now playing during a song, else System, else (System hidden) the timer,
+  // else the first tab in the dock.
   const defaultTab: HoverTab = player.media && dockTabs.shown("music") ? "music"
+    : dockTabs.shown("system") ? "system"
     : dockTabs.shown("timer") ? "timer" : DOCK.find((t) => dockTabs.shown(t.id))!.id;
   const [tab, setTab] = useState<HoverTab>(defaultTab);
+  const [section, setSection] = useState<MusicSection>("playing");
   // A text file dropped on the notes tile, for the Notes tab to open.
   const [noteToOpen, setNoteToOpen] = useState<{ path: string; nonce: number } | null>(null);
   const [over, setOver] = useState(false);
@@ -416,7 +421,9 @@ export default function App() {
   // Deciding on close went stale when the player briefly reported nothing between songs.
   // A shortcut picks its own tab, so it's left alone.
   useEffect(() => {
-    if (hovered && !forced) setTab(defaultTab);
+    if (!hovered || forced) return;
+    setTab(defaultTab);
+    setSection("playing");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hovered]);
   useEffect(() => {
@@ -434,9 +441,10 @@ export default function App() {
   const onShortcut = useRef((_: string) => {});
   onShortcut.current = (action) => {
     // The same shortcut again closes what it opened.
-    const open = (t: HoverTab) => {
-      if (forced && tab === t) return setForced(false);
+    const open = (t: HoverTab, s: MusicSection = "playing") => {
+      if (forced && tab === t && (t !== "music" || section === s)) return setForced(false);
       setTab(t);
+      setSection(s);
       setForced(true);
     };
     if (action === "toggle" || action === "next" || action === "previous") {
@@ -444,9 +452,9 @@ export default function App() {
     } else if (action === "open") {
       if (forced) setForced(false);
       else open(defaultTab);
-    } else if (action === "library") open("library");
+    } else if (action === "library") open("music", "songs");
     else if (action === "timer") open("timer");
-    else if (action === "radio") open("radio");
+    else if (action === "radio") open("music", "radio");
     else if (action === "clipboard") open("clipboard");
     else if (action === "shelf") open("shelf");
     else if (action === "dev" && devTab.on) open("dev");
@@ -690,21 +698,7 @@ export default function App() {
                 <AnimatePresence mode="popLayout" initial={false}>
                   <motion.div key={tab} initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }}
                     exit={{ opacity: 0, scale: 0.98 }} transition={{ duration: 0.16 }}>
-                    {tab === "music" && (player.media ? (
-                      <PlayerCard player={player} />
-                    ) : (
-                      <div className="flex flex-col items-center gap-2 py-5 text-center">
-                        <Kit mood="idle" size={30} />
-                        <div className="text-[13px] font-medium">Nothing playing</div>
-                        <div className="text-[11.5px] text-white/45">Play something in Spotify, a browser, your library or the radio.</div>
-                        <button onClick={() => setTab("library")}
-                          className="mt-1 flex h-7 items-center gap-1.5 rounded-full bg-white/10 px-3 text-[12px] font-medium hover:bg-white/18">
-                          <Icon name="library" size={13} />Open library
-                        </button>
-                      </div>
-                    ))}
-                    {tab === "library" && <LibraryView library={library} local={local} />}
-                    {tab === "radio" && <RadioView radio={radio} local={local} />}
+                    {tab === "music" && <MusicView section={section} onSection={setSection} player={player} local={local} library={library} radio={radio} recents={recents} playlists={playlists} />}
                     {tab === "timer" && <TimerView tools={tools} bars={playing ? <Bars playing color={player.color} /> : undefined} />}
                     {tab === "system" && <SystemView />}
                     {tab === "clipboard" && <ClipboardView clips={clips} />}

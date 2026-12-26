@@ -6,7 +6,8 @@ import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { motion } from "motion/react";
 import { open } from "@tauri-apps/plugin-dialog";
-import { Icon } from "../../components/icons";
+import { Icon, type IconName } from "../../components/icons";
+import { useTip } from "../../components/tooltip";
 import { Bars, FALLBACK, artColor, type Media } from "./media";
 import { clockText } from "../../island/system";
 import { Kit } from "../../island/kit";
@@ -306,7 +307,7 @@ export type Library = ReturnType<typeof useLibrary>;
 
 // Library row covers: the embedded art shrunk to a small JPEG, made once per song and kept for the
 // session. Full covers are hundreds of KB each, so only rows that scroll into view ask, a few at a time.
-const COVER_PX = 72; // 2x the 36px tile
+const COVER_PX = 72; // 2x the largest tile (36px)
 const covers = new Map<string, Promise<string | null>>();
 let reading = 0;
 const queued: (() => void)[] = [];
@@ -347,7 +348,7 @@ function coverOf(path: string) {
   return cover;
 }
 
-function Cover({ path }: { path: string }) {
+export function Cover({ path, className = "size-9 rounded-[10px]" }: { path: string; className?: string }) {
   const ref = useRef<HTMLSpanElement>(null);
   const [src, setSrc] = useState<string | null>(null);
   useEffect(() => {
@@ -367,7 +368,7 @@ function Cover({ path }: { path: string }) {
     };
   }, [path]);
   return (
-    <span ref={ref} className="grid size-9 shrink-0 place-items-center overflow-hidden rounded-[10px] bg-white/8 text-white/40">
+    <span ref={ref} className={`grid shrink-0 place-items-center overflow-hidden bg-white/8 text-white/40 ${className}`}>
       {src ? <img src={src} alt="" className="size-full object-cover" draggable={false} /> : <Icon name="audio" size={16} />}
     </span>
   );
@@ -375,17 +376,56 @@ function Cover({ path }: { path: string }) {
 
 const folderName = (dir: string | null) => dir?.split(/[\\/]/).filter(Boolean).pop() ?? "Music";
 
-function Pill({ onClick, children }: { onClick: () => void; children: React.ReactNode }) {
+/** A small round button with a tooltip, next to a search box or a song. */
+export function Round({ icon, label, onClick, className = "bg-white/8 text-white/70 hover:bg-white/14 hover:text-white size-8", size = 14 }: {
+  icon: IconName; label: string; onClick: () => void; className?: string; size?: number;
+}) {
   return (
-    <button onClick={onClick}
-      className="flex h-7 shrink-0 items-center gap-1.5 rounded-full bg-white/10 px-3 text-[12px] font-medium transition-colors hover:bg-white/18 active:scale-[0.96]">
-      {children}
+    <button onClick={onClick} aria-label={label} {...useTip(label)}
+      className={`grid shrink-0 place-items-center rounded-full transition-[color,opacity,background-color] active:scale-[0.94] ${className}`}>
+      <Icon name={icon} size={size} />
     </button>
   );
 }
 
-/** Songs from the music folder: search, play one, or shuffle them all. */
-export function LibraryView({ library, local }: { library: Library; local: LocalPlayer }) {
+export function SearchBox({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder: string }) {
+  return (
+    <label className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-full bg-white/8 px-3 text-white/45 focus-within:bg-white/12">
+      <Icon name="search" size={14} />
+      <input value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder}
+        className="min-w-0 flex-1 bg-transparent text-[12.5px] text-white outline-none placeholder:text-white/35" />
+      {value && (
+        <button onClick={() => onChange("")} aria-label="Clear search" className="grid text-white/45 hover:text-white">
+          <Icon name="close" size={13} />
+        </button>
+      )}
+    </label>
+  );
+}
+
+/** A song: click it to play; its button on the right (add, remove) shows while the cursor is on it. */
+export function SongRow({ track: t, local, onPlay, action }: {
+  track: Track; local: LocalPlayer; onPlay: () => void; action: { icon: IconName; label: string; onClick: () => void };
+}) {
+  const current = local.track?.path === t.path;
+  return (
+    <div className="group flex h-12 items-center gap-1.5 rounded-xl px-2 transition-colors hover:bg-white/6">
+      <button onClick={onPlay} className="flex h-full min-w-0 flex-1 items-center gap-3 text-left">
+        <Cover path={t.path} />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[13px] font-medium" style={current ? { color: local.color } : undefined}>{t.title}</span>
+          <span className="block truncate text-[11.5px] text-white/45">{[t.artist, t.album].filter(Boolean).join(" · ") || "Unknown artist"}</span>
+        </span>
+        {current && <Bars playing={local.media?.playing ?? false} color={local.color} height={12} />}
+        <span className="shrink-0 text-[11px] text-white/35 tabular-nums">{t.duration ? clockText(t.duration) : ""}</span>
+      </button>
+      <Round {...action} className="size-7 text-white/60 opacity-0 group-hover:opacity-100 hover:bg-white/10 hover:text-white focus-visible:opacity-100" />
+    </div>
+  );
+}
+
+/** Songs from the music folder: search, play one, shuffle them all, or add one to a playlist. */
+export function SongsView({ library, local, onAdd, listHeight }: { library: Library; local: LocalPlayer; onAdd: (t: Track) => void; listHeight: number }) {
   const [query, setQuery] = useState("");
   useEffect(() => {
     library.ensure();
@@ -398,65 +438,39 @@ export function LibraryView({ library, local }: { library: Library; local: Local
     [tracks, q],
   );
 
+  if (!tracks?.length)
+    return library.scanning || !tracks ? (
+      <div className="flex h-32 items-center justify-center gap-2 text-[12.5px] text-white/50">
+        <motion.span animate={{ rotate: 360 }} transition={{ repeat: Infinity, duration: 1, ease: "linear" }} className="grid">
+          <Icon name="loading" size={16} />
+        </motion.span>
+        Looking for music…
+      </div>
+    ) : (
+      <div className="flex h-32 flex-col items-center justify-center gap-1 text-center text-[12.5px] text-white/50">
+        <Kit mood={library.error ? "worried" : "idle"} size={26} />
+        <div>{library.error ?? `No songs in “${folderName(library.dir)}”.`}</div>
+        <div className="text-[11.5px] text-white/35">MP3, M4A, FLAC, WAV, OGG and Opus files play here.</div>
+        <button onClick={library.choose} className="mt-1.5 flex h-7 items-center gap-1.5 rounded-full bg-white/10 px-3 text-[12px] font-medium text-white hover:bg-white/18">
+          <Icon name="folder" size={13} />Choose folder
+        </button>
+      </div>
+    );
+
   return (
     <div className="flex flex-col gap-2.5">
-      <div className="flex items-center gap-2">
-        <span className="text-white/50"><Icon name="folder" size={16} /></span>
-        <div className="min-w-0 flex-1">
-          <div className="truncate text-[13px] font-semibold">{folderName(library.dir)}</div>
-          <div className="text-[11px] text-white/45">
-            {library.scanning ? "Scanning…" : tracks ? `${tracks.length} song${tracks.length === 1 ? "" : "s"}` : ""}
-          </div>
-        </div>
-        {shown.length > 0 && (
-          <Pill onClick={() => local.playList(shown, Math.floor(Math.random() * shown.length), true)}>
-            <Icon name="shuffle" size={13} />Shuffle
-          </Pill>
-        )}
-        <Pill onClick={library.choose}>Change folder</Pill>
+      <div className="flex items-center gap-1.5">
+        <SearchBox value={query} onChange={setQuery} placeholder={`Search ${tracks.length.toLocaleString()} song${tracks.length === 1 ? "" : "s"}`} />
+        {shown.length > 0 && <Round icon="shuffle" label="Shuffle" onClick={() => local.playList(shown, Math.floor(Math.random() * shown.length), true)} />}
+        <Round icon="folder" label={`Change folder (${folderName(library.dir)})`} onClick={library.choose} />
       </div>
-
-      {(tracks?.length ?? 0) > 0 && (
-        <label className="flex h-8 items-center gap-2 rounded-full bg-white/8 px-3 text-white/45 focus-within:bg-white/12">
-          <Icon name="search" size={14} />
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search songs, artists, albums"
-            className="min-w-0 flex-1 bg-transparent text-[12.5px] text-white outline-none placeholder:text-white/35" />
-        </label>
-      )}
-
-      {library.scanning && !tracks?.length ? (
-        <div className="flex h-24 items-center justify-center gap-2 text-[12.5px] text-white/50">
-          <motion.span animate={{ rotate: 360 }} transition={{ repeat: Infinity, duration: 1, ease: "linear" }} className="grid">
-            <Icon name="loading" size={16} />
-          </motion.span>
-          Looking for music…
-        </div>
-      ) : tracks && tracks.length === 0 ? (
-        <div className="flex h-24 flex-col items-center justify-center gap-1 text-center text-[12.5px] text-white/50">
-          <Kit mood={library.error ? "worried" : "idle"} size={26} />
-          <div>{library.error ?? "No songs found in this folder."}</div>
-          <div className="text-[11.5px] text-white/35">MP3, M4A, FLAC, WAV, OGG and Opus files play here.</div>
-        </div>
-      ) : (
-        <div className="no-scrollbar -mx-1 max-h-52 overflow-y-auto" onWheel={(e) => e.stopPropagation()}>
-          {shown.map((t, i) => {
-            const current = local.track?.path === t.path;
-            return (
-              <button key={t.path} onClick={() => local.playList(shown, i)}
-                className="flex h-12 w-full items-center gap-3 rounded-xl px-2 text-left transition-colors hover:bg-white/6">
-                <Cover path={t.path} />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[13px] font-medium" style={current ? { color: local.color } : undefined}>{t.title}</span>
-                  <span className="block truncate text-[11.5px] text-white/45">{[t.artist, t.album].filter(Boolean).join(" · ") || "Unknown artist"}</span>
-                </span>
-                {current && <Bars playing={local.media?.playing ?? false} color={local.color} height={12} />}
-                <span className="shrink-0 text-[11px] text-white/35 tabular-nums">{t.duration ? clockText(t.duration) : ""}</span>
-              </button>
-            );
-          })}
-          {shown.length === 0 && <div className="py-6 text-center text-[12.5px] text-white/45">No matches for “{query}”</div>}
-        </div>
-      )}
+      <div className="no-scrollbar -mx-1 overflow-y-auto" style={{ maxHeight: listHeight }} onWheel={(e) => e.stopPropagation()}>
+        {shown.map((t, i) => (
+          <SongRow key={t.path} track={t} local={local} onPlay={() => local.playList(shown, i)}
+            action={{ icon: "plus", label: "Add to a playlist", onClick: () => onAdd(t) }} />
+        ))}
+        {shown.length === 0 && <div className="py-6 text-center text-[12.5px] text-white/45">No matches for “{query}”</div>}
+      </div>
     </div>
   );
 }
