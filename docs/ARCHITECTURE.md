@@ -25,6 +25,7 @@ linnotch/
 │       ├── downloads/        "Download finished" pop-up
 │       ├── files/            Drag a file in: Open with / Convert
 │       ├── tray/             Tray: files dropped on the notch, to drag out later
+│       ├── controls/         Controls: volume, brightness, sound output, microphone, keep awake
 │       ├── developer/        Developer tab: tasks, Claude Code, ports, GitHub, tools
 │       ├── pins/             Bookshelf: pinned apps, folders and files
 │       └── settings/         Settings tab: version, updates, look, shortcuts, which tabs show
@@ -32,6 +33,7 @@ linnotch/
 │   ├── src/lib.rs            Startup, the window watch loop, global shortcuts, tray, commands list
 │   ├── src/platform.rs       Every Win32 window trick (click-through, always on top, foreground…)
 │   ├── src/system.rs         Battery, volume, brightness, mic/camera use, Bluetooth, notifications
+│   ├── src/controls.rs       Sets volume, brightness, sound output and mic mute; keeps the PC awake
 │   ├── src/media.rs          Now playing (Windows media controls)
 │   ├── src/library.rs        Music folder scan, tags, cover art
 │   ├── src/radio.rs          Song-on-air titles from radio streams

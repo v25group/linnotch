@@ -26,6 +26,7 @@ import { PinDropView, PinsView, usePins } from "./features/pins/pins";
 import { SkinContext, useSkin } from "./island/kit";
 import { NoteCard, NoteFlash, NotificationsView, useNoteColor } from "./features/notifications/notifications";
 import { DevCard, DevChip, DevFlashView, DevView, useDev, useDevEnabled, useGitHub, useMeters } from "./features/developer/dev";
+import { ControlsView, useAwake } from "./features/controls/controls";
 import { TrayView, useTray } from "./features/tray/tray";
 import { formatSize } from "./lib/size";
 import { NotesView } from "./features/notes/notes";
@@ -162,15 +163,15 @@ function DockButton({ item, index, active, busy, badge, onClick }: {
 
 /** The floating bar under the open notch that switches what it shows. As wide as the open island at
     most (room for 11 buttons); more tabs scroll sideways, mouse wheel too. */
-function Dock({ tab, onChange, timerRunning, trayFull, unread, waiting, tabs }: {
-  tab: HoverTab; onChange: (t: HoverTab) => void; timerRunning: boolean; trayFull: boolean; unread: number; waiting: number; tabs: DockTabs;
+function Dock({ tab, onChange, timerRunning, trayFull, awake, unread, waiting, tabs }: {
+  tab: HoverTab; onChange: (t: HoverTab) => void; timerRunning: boolean; trayFull: boolean; awake: boolean; unread: number; waiting: number; tabs: DockTabs;
 }) {
   return (
     <div className="rounded-[20px] bg-black p-1" style={{ maxWidth: DOCK_MAX_WIDTH, boxShadow: "inset 0 0 0 1px rgb(255 255 255 / 0.08)" }}>
       {/* p-0.5 inside the scroll area keeps the unread badges, which sit just outside their button, from being clipped. */}
       <ScrollRow className="flex items-center gap-1 p-0.5">
       {DOCK.filter((item) => tabs.shown(item.id)).map((item, i) => (
-        <DockButton key={item.id} item={item} index={i} active={tab === item.id} busy={(item.id === "timer" && timerRunning) || (item.id === "tray" && trayFull)}
+        <DockButton key={item.id} item={item} index={i} active={tab === item.id} busy={(item.id === "timer" && timerRunning) || (item.id === "tray" && trayFull) || (item.id === "controls" && awake)}
           badge={item.id === "notifications" ? unread : item.id === "dev" ? waiting : 0} onClick={() => onChange(item.id)} />
       ))}
       </ScrollRow>
@@ -265,7 +266,7 @@ function FormatBox({ preset: p, index: i, accent, onPick }: { preset: Preset; in
 /** The pop-ups that show even while the notch is hidden: something rings, waits for an answer, went
     wrong, or explains what linnotch just did. */
 const needsYou = (f: Flash) =>
-  f.kind === "timer" || f.kind === "event" || f.kind === "focus" || f.kind === "opened" || (f.kind === "power" && f.low) || (f.kind === "dev" && !!f.dev.waiting);
+  f.kind === "timer" || f.kind === "event" || f.kind === "focus" || f.kind === "opened" || f.kind === "mic" || (f.kind === "power" && f.low) || (f.kind === "dev" && !!f.dev.waiting);
 
 const EAR = 10;
 
@@ -337,6 +338,7 @@ export default function App() {
   const skin = useSkin();
   const [ctrl, setCtrl] = useState(false);
   const files = useTray();
+  const awake = useAwake();
   const dev = useDev(show, devTab.on);
   const github = useGitHub(show, devTab.on);
   const [shotTask, setShotTask] = useState<ShotTask | null>(null);
@@ -469,6 +471,8 @@ export default function App() {
     } else if (action === "open") {
       if (forced) setForced(false);
       else open(defaultTab);
+    } else if (action === "mic") {
+      invoke<boolean>("mic_mute", { on: null }).then((muted) => show({ kind: "mic", muted }), (e) => show({ kind: "mic", muted: false, error: String(e) }));
     } else if (action === "library") open("music", "songs");
     else if (action === "timer") open("timer");
     else if (action === "radio") open("music", "radio");
@@ -720,6 +724,7 @@ export default function App() {
                     {tab === "timer" && <TimerView tools={tools} bars={playing ? <Bars playing color={player.color} /> : undefined} />}
                     {tab === "system" && <SystemView />}
                     {tab === "tray" && <TrayView tray={files} />}
+                    {tab === "controls" && <ControlsView awake={awake} dnd={dnd} onDnd={toggleDnd} micUsers={privacy.mic} />}
                     {tab === "clipboard" && <ClipboardView clips={clips} />}
                     {tab === "notifications" && <NotificationsView store={notes} dnd={dnd} onDnd={toggleDnd} />}
                     {tab === "shelf" && <ShelfView shots={shots} task={shotTask} onTaskDone={shotTaskDone} onEditing={onEditing} />}
@@ -847,7 +852,7 @@ export default function App() {
             exit={{ opacity: 0, y: -8, scale: 0.96, filter: "blur(4px)", transition: { duration: 0.14 } }}
             transition={{ type: "spring", stiffness: 420, damping: 30 }}
           >
-            <Dock tab={tab} onChange={setTab} timerRunning={!!tools.tool} trayFull={files.items.length > 0} unread={unread} waiting={dev.waiting.length} tabs={dockTabs} />
+            <Dock tab={tab} onChange={setTab} timerRunning={!!tools.tool} trayFull={files.items.length > 0} awake={awake.until !== null} unread={unread} waiting={dev.waiting.length} tabs={dockTabs} />
           </motion.div>
         )}
       </AnimatePresence>

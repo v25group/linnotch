@@ -23,6 +23,7 @@ export type Flash =
   | { kind: "volume"; volume: Volume }
   | { kind: "brightness"; percent: number }
   | { kind: "bluetooth"; device: Device; connected: boolean }
+  | { kind: "mic"; muted: boolean; error?: string } // the microphone shortcut
   | { kind: "privacy"; what: "mic" | "camera"; app: string }
   | { kind: "notification"; note: StoredNote; more: number } // drawn by src/features/notifications/notifications.tsx
   | { kind: "event"; event: CalEvent }
@@ -36,14 +37,14 @@ export type Flash =
   | { kind: "update"; version: string }; // drawn by src/features/settings/settings.tsx
 
 const FLASH_MS: Record<Flash["kind"], number> = {
-  power: 2600, volume: 1500, brightness: 1500, bluetooth: 3000, privacy: 3000, notification: 5000, event: 6000, timer: 8000, focus: 3000, track: 3000, opened: 2200, screenshot: 5000, download: 5000, dev: 6000, update: 6000,
+  power: 2600, volume: 1500, brightness: 1500, bluetooth: 3000, privacy: 3000, mic: 1800, notification: 5000, event: 6000, timer: 8000, focus: 3000, track: 3000, opened: 2200, screenshot: 5000, download: 5000, dev: 6000, update: 6000,
 };
 
 /** Long enough to read: a longer message stays longer, a one-time code longest. */
 const flashMs = (f: Flash) => (f.kind !== "notification" ? FLASH_MS[f.kind]
   : f.note.code ? 10_000 : Math.min(FLASH_MS.notification + Math.max(0, f.note.body.length - 40) * 40, 9000));
 /** Quick ones that only borrow the notch from a notification: it comes back after them. */
-const BRIEF: Flash["kind"][] = ["volume", "brightness", "track", "power"];
+const BRIEF: Flash["kind"][] = ["volume", "brightness", "track", "power", "mic"];
 
 export const COLOR = {
   charge: "#4fd18b", low: "#ff6b6b", mic: "#ff9f0a", camera: "#30d158", tool: "#ffb340",
@@ -58,6 +59,7 @@ export function flashColor(f: Flash) {
     case "brightness": return COLOR.brightness;
     case "bluetooth": return COLOR.bluetooth;
     case "privacy": return COLOR[f.what];
+    case "mic": return f.muted || f.error ? COLOR.low : COLOR.charge;
     case "event": return COLOR.event;
     case "timer": case "focus": return COLOR.tool;
     case "dev": return f.dev.color;
@@ -435,6 +437,9 @@ export function FlashView({ flash }: { flash: Flash }) {
             <span className="pr-1.5 text-[18px] font-semibold tabular-nums" style={{ color }}>{flash.device.battery}%</span>
           )} />
       );
+    case "mic":
+      return <FlashRow icon={flash.muted ? "micOff" : "mic"} color={color} title={flash.error ? "Microphone not changed" : flash.muted ? "Microphone muted" : "Microphone on"}
+        subtitle={flash.error ?? (flash.muted ? "No app can hear you" : "Apps can hear you")} />;
     case "privacy":
       return <FlashRow icon={flash.what} color={color} title={flash.app} subtitle={`is using your ${flash.what === "mic" ? "microphone" : "camera"}`} />;
     case "event":

@@ -4,6 +4,7 @@
 
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use std::thread;
 use tauri::{Emitter, WebviewWindow};
@@ -21,8 +22,15 @@ use windows_collections::IIterable;
 use winreg::RegKey;
 use winreg::enums::HKEY_CURRENT_USER;
 
+/// The last brightness read; over 100 is none.
+static BRIGHTNESS: AtomicU8 = AtomicU8::new(u8::MAX);
+
+pub(crate) fn brightness() -> Option<u8> {
+    Some(BRIGHTNESS.load(Ordering::Relaxed)).filter(|b| *b <= 100)
+}
+
 #[derive(Clone, Copy, PartialEq, Serialize)]
-struct Volume {
+pub(crate) struct Volume {
     percent: u8,
     muted: bool,
 }
@@ -92,7 +100,9 @@ fn fast(window: WebviewWindow) {
         }
         // shortcut: brightness polls WMI every 300 ms, subscribe to WmiMonitorBrightnessEvent if CPU use shows up
         if tick % 3 == 0 {
-            if let Some(b) = wmi.as_ref().and_then(read_brightness) {
+            let now = wmi.as_ref().and_then(read_brightness);
+            BRIGHTNESS.store(now.unwrap_or(u8::MAX), Ordering::Relaxed);
+            if let Some(b) = now {
                 send(&window, "brightness", &mut brightness, b, resend);
             }
         }
@@ -149,7 +159,7 @@ fn audio_endpoint() -> Option<IAudioEndpointVolume> {
     }
 }
 
-fn read_volume(endpoint: &IAudioEndpointVolume) -> Option<Volume> {
+pub(crate) fn read_volume(endpoint: &IAudioEndpointVolume) -> Option<Volume> {
     unsafe {
         let level = endpoint.GetMasterVolumeLevelScalar().ok()?;
         Some(Volume { percent: (level * 100.0).round() as u8, muted: endpoint.GetMute().ok()?.as_bool() })
