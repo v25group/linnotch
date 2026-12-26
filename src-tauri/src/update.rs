@@ -66,8 +66,8 @@ fn agent() -> ureq::Agent {
     ureq::Agent::config_builder().https_only(true).timeout_global(Some(std::time::Duration::from_secs(30))).build().new_agent()
 }
 
-/// For the installer itself: as long as it takes on a slow connection, but not if it stops moving.
-fn download_agent() -> ureq::Agent {
+/// For big files (the installer, FFmpeg): as long as it takes on a slow connection, but not if it stops moving.
+pub(crate) fn download_agent() -> ureq::Agent {
     use std::time::Duration;
     ureq::Agent::config_builder()
         .https_only(true)

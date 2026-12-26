@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **The desktop dock (beta) is gone for now,** so linnotch can get better at being a notch first. If you had it on, your Windows taskbar comes back by itself with this update.
+- **Converting files works without installing anything yourself.** It needs FFmpeg, and on a PC without it linnotch only said so, with a command to type. Now it offers to download it (105 MB, once), checks it, and carries on with your file.
 - **Fixed:** the notch stayed on top of full-screen videos when the browser had been maximized before. It now hides for full-screen videos, games and presentations, stays hidden while you use another monitor or a small window on top, and comes back when full screen ends (unless you chose **Hide the notch**).
 
 ## 1.0.0

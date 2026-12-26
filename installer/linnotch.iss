@@ -77,8 +77,8 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopico
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "{#AppName}"; ValueData: """{app}\{#AppExe}"""; Tasks: startup; Flags: uninsdeletevalue
 
 [Run]
-; Stopping linnotch during an upgrade also stops the guard that brings the Windows taskbar back, so
-; it's brought back here, in case linnotch isn't started again.
+; 1.0.0 had a desktop dock that hid the Windows taskbar. Stopping it above leaves the taskbar hidden,
+; so it's brought back here, in case linnotch isn't started again.
 Filename: "{app}\{#AppExe}"; Parameters: "--restore-taskbar"; Flags: runhidden waituntilterminated
 Filename: "{app}\{#AppExe}"; Description: "Start linnotch now"; Flags: nowait postinstall skipifsilent
 ; The in-app updater (src-tauri/src/update.rs) installs silently with /UPDATE: start the new version.
@@ -93,6 +93,9 @@ Filename: "{app}\{#AppExe}"; Parameters: "--cleanup"; Flags: runhidden waituntil
 [UninstallDelete]
 Type: filesandordirs; Name: "{userappdata}\linnotch"
 Type: filesandordirs; Name: "{localappdata}\com.linnotch.app"
+; FFmpeg, if linnotch downloaded it for converting files (src-tauri/src/ffmpeg.rs).
+Type: filesandordirs; Name: "{localappdata}\linnotch\ffmpeg"
+Type: filesandordirs; Name: "{localappdata}\linnotch\ffmpeg-download"
 Type: dirifempty; Name: "{localappdata}\linnotch"
 
 [Code]

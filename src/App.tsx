@@ -23,7 +23,6 @@ import { useDnd } from "./features/notifications/dnd";
 import { DOCK, useDockTabs, type DockTabs, type HoverTab } from "./features/settings/tabs";
 import { PinDropView, PinsView, usePins } from "./features/pins/pins";
 import { SkinContext, useSkin } from "./island/kit";
-import { useDesktopDock } from "./features/settings/dock";
 import { NotificationsView } from "./features/notifications/notifications";
 import { DevCard, DevChip, DevFlashView, DevView, useDev, useDevEnabled, useGitHub, useMeters } from "./features/developer/dev";
 import { NotesView } from "./features/notes/notes";
@@ -37,9 +36,10 @@ type FileInfo = { kind: Kind | null; size: number; duration: number | null; pres
 type Stage =
   | { kind: "idle" }
   | { kind: "ready"; path: string; info: FileInfo }
-  | { kind: "converting"; path: string; info: FileInfo; preset: Preset; progress: number | null }
+  | { kind: "needs"; path: string; info: FileInfo; preset: Preset } // FFmpeg isn't on this PC yet
+  | { kind: "converting"; path: string; info: FileInfo; preset: Preset; progress: number | null; getting?: boolean } // `getting`: downloading FFmpeg first
   | { kind: "done"; path: string; info: FileInfo; out: string; size: number }
-  | { kind: "error"; message: string; path?: string; info?: FileInfo };
+  | { kind: "error"; message: string; path?: string; info?: FileInfo; again?: Preset }; // `again`: FFmpeg couldn't be downloaded
 
 // The resting notch fits its content (Kit plus what's going on); this is its height, and the
 // width popups and the drop hint start from.
@@ -54,7 +54,7 @@ const TRAY_WIDTH = 488; // notch width + the row's 4px side padding
 // Never narrower than the resting notch, so opening it only ever grows it.
 const PLAYER_WIDTH = 440;
 const DOCK_MAX_WIDTH = 448; // 11 buttons of 36px with 4px gaps, plus padding
-const WIDTH = { held: PLAYER_WIDTH, openwith: PLAYER_WIDTH, pin: PLAYER_WIDTH, convert: PLAYER_WIDTH, hint: PLAYER_WIDTH, flash: COLLAPSED.width, ready: 480, converting: COLLAPSED.width, done: 420, error: 420 };
+const WIDTH = { held: PLAYER_WIDTH, openwith: PLAYER_WIDTH, pin: PLAYER_WIDTH, convert: PLAYER_WIDTH, hint: PLAYER_WIDTH, flash: COLLAPSED.width, ready: 480, needs: 420, converting: COLLAPSED.width, done: 420, error: 420 };
 
 const ACCENT: Record<Kind | "none", string> = { audio: "#ff6b9a", video: "#5ab8ff", image: "#4fd18b", none: "#a1a1aa" };
 const ICON: Record<Kind | "none", IconName> = { audio: "audio", video: "video", image: "image", none: "file" };
@@ -336,7 +336,6 @@ export default function App() {
   const clips = useClipboard();
   const devTab = useDevEnabled();
   const dockTabs = useDockTabs(devTab);
-  const desktopDock = useDesktopDock();
   const pins = usePins();
   const skin = useSkin();
   const [ctrl, setCtrl] = useState(false);
@@ -484,9 +483,18 @@ export default function App() {
     return () => unlisten.forEach((p) => p.then((off) => off()));
   }, []);
 
-  async function start(path: string, info: FileInfo, preset: Preset) {
+  async function start(path: string, info: FileInfo, preset: Preset, get = false) {
+    if (get) {
+      setStage({ kind: "converting", path, info, preset, progress: null, getting: true });
+      try {
+        await invoke("ffmpeg_install");
+      } catch (e) {
+        return setStage({ kind: "error", message: String(e), path, info, again: preset });
+      }
+    }
     setStage({ kind: "converting", path, info, preset, progress: null });
     try {
+      if (!get && (await invoke<boolean>("ffmpeg_missing"))) return setStage({ kind: "needs", path, info, preset });
       const { out, size } = await invoke<{ out: string; size: number }>("convert_file", { path, preset: preset.id });
       setStage({ kind: "done", path, info, out, size });
     } catch (e) {
@@ -705,7 +713,7 @@ export default function App() {
                     {tab === "pins" && <PinsView pins={pins} />}
                     {tab === "notes" && <NotesView open={noteToOpen} onOpened={() => setNoteToOpen(null)} />}
                     {tab === "dev" && <DevView dev={dev} github={github} meters={meters} />}
-                    {tab === "settings" && <SettingsView updater={updater} skin={skin} tuck={{ tucked, set: (on) => (setOpened(true), tuck.set(on)) }} tabs={dockTabs} dock={desktopDock} onOpenTab={setTab} />}
+                    {tab === "settings" && <SettingsView updater={updater} skin={skin} tuck={{ tucked, set: (on) => (setOpened(true), tuck.set(on)) }} tabs={dockTabs} onOpenTab={setTab} />}
                   </motion.div>
                 </AnimatePresence>
               </div>
@@ -720,12 +728,29 @@ export default function App() {
               </div>
             )}
 
+            {stage.kind === "needs" && view === "needs" && (
+              <div className="flex flex-col gap-3.5 p-4">
+                <div className="flex items-center gap-3">
+                  <Tile icon="download" color={accent} />
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[14px] font-medium">One download first</div>
+                    <div className="text-[12px] text-white/55">Converting uses FFmpeg, a free program (105 MB). Only this once; your file never leaves this PC.</div>
+                  </div>
+                </div>
+                <div className="flex gap-2">
+                  <Button accent={accent} onClick={() => start(stage.path, stage.info, stage.preset, true)}>Download and convert</Button>
+                  <div className="flex-1" />
+                  <Button onClick={close}>Not now</Button>
+                </div>
+              </div>
+            )}
+
             {stage.kind === "converting" && view === "converting" && (
               <div className="flex flex-col gap-3 p-4">
                 <div className="flex items-center gap-3">
                   <Tile icon={ICON[kind]} color={accent} />
                   <div className="min-w-0 flex-1">
-                    <div className="text-[14px] font-medium">Converting to {stage.preset.label}</div>
+                    <div className="text-[14px] font-medium">{stage.getting ? "Downloading FFmpeg" : `Converting to ${stage.preset.label}`}</div>
                     <div className="truncate text-[12px] text-white/50">{fileName(stage.path)}</div>
                   </div>
                   <span className="text-[20px] font-semibold tabular-nums" style={{ color: accent }}>
@@ -768,12 +793,14 @@ export default function App() {
                 <div className="flex items-center gap-3">
                   <Tile icon="alert" color="#ff6b6b" />
                   <div className="min-w-0 flex-1">
-                    <div className="text-[14px] font-medium">Conversion failed</div>
+                    <div className="text-[14px] font-medium">{stage.again ? "Couldn't get FFmpeg" : "Conversion failed"}</div>
                     <div className="line-clamp-2 text-[12px] text-white/55">{stage.message}</div>
                   </div>
                 </div>
                 <div className="flex gap-2">
-                  {stage.path && stage.info && (
+                  {stage.path && stage.info && stage.again ? (
+                    <Button onClick={() => start(stage.path!, stage.info!, stage.again!, true)}>Try again</Button>
+                  ) : stage.path && stage.info && (
                     <Button onClick={() => setStage({ kind: "ready", path: stage.path!, info: stage.info! })}>Try another format</Button>
                   )}
                   <div className="flex-1" />

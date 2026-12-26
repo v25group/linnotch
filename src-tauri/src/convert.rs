@@ -141,11 +141,13 @@ pub fn reserve_output(input: &Path, to: &str) -> Result<PathBuf, String> {
 }
 
 pub(crate) fn command(program: &str) -> Command {
-    // FFmpeg installed with winget after the island started isn't on its PATH yet, but winget's
-    // link for it already exists.
+    // The one linnotch downloaded (ffmpeg.rs), else winget's: installed after the island started, it
+    // isn't on its PATH yet, but winget's link for it already exists. Else whatever is on PATH.
     let winget = std::env::var_os("LOCALAPPDATA")
         .map(|d| Path::new(&d).join(r"Microsoft\WinGet\Links").join(format!("{program}.exe")))
         .filter(|p| ["ffmpeg", "ffprobe"].contains(&program) && p.is_file());
+    #[cfg(windows)]
+    let winget = crate::ffmpeg::own(program).or(winget);
     let mut cmd = match winget {
         Some(link) => Command::new(link),
         None => Command::new(program),
@@ -200,7 +202,7 @@ pub fn convert(input: &Path, id: &str, mut on_progress: impl FnMut(f64)) -> Resu
         Err(e) => {
             let _ = std::fs::remove_file(&output);
             return Err(if e.kind() == std::io::ErrorKind::NotFound {
-                "Converting needs FFmpeg. Install it with `winget install Gyan.FFmpeg`, then try again.".to_string()
+                "Converting needs FFmpeg, and it isn't on this PC any more. Try again to download it.".to_string()
             } else {
                 format!("couldn't start ffmpeg ({e})")
             });

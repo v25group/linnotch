@@ -72,7 +72,7 @@ pub async fn focus_apps() -> Vec<FocusApp> {
 }
 
 /// Where a shortcut (.lnk) points.
-pub(crate) fn shortcut_target(lnk: &str) -> Option<String> {
+fn shortcut_target(lnk: &str) -> Option<String> {
     use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance, IPersistFile, STGM_READ};
     use windows::Win32::UI::Shell::{IShellLinkW, ShellLink};
     use windows::core::{HSTRING, Interface};

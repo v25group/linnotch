@@ -4,9 +4,11 @@ mod convert;
 #[cfg(windows)]
 mod dev;
 #[cfg(windows)]
-mod dock;
-#[cfg(windows)]
 mod downloads;
+#[cfg(windows)]
+mod fetch;
+#[cfg(windows)]
+mod ffmpeg;
 #[cfg(windows)]
 mod focus;
 mod library;
@@ -30,8 +32,6 @@ mod stats;
 mod system;
 #[cfg(windows)]
 mod update;
-#[cfg(windows)]
-mod winmenu;
 
 use serde::Serialize;
 use std::path::PathBuf;
@@ -310,11 +310,6 @@ fn shortcut(code: Code) -> Shortcut {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    // Waits for another linnotch to end, to bring the Windows taskbar back (see taskbar.rs).
-    #[cfg(windows)]
-    if taskbar::run_guard() {
-        return;
-    }
     // The uninstaller runs `linnotch.exe --cleanup` to undo what the Developer tab set up.
     #[cfg(windows)]
     if std::env::args().any(|a| a == "--cleanup") {
@@ -323,7 +318,7 @@ pub fn run() {
         platform::set_start_with_windows(false);
         return;
     }
-    // The installer runs this after stopping linnotch: with the dock on, the taskbar was hidden.
+    // The installer runs this after stopping linnotch: 1.0.0's desktop dock hid the taskbar.
     #[cfg(windows)]
     if std::env::args().any(|a| a == "--restore-taskbar") {
         taskbar::restore();
@@ -333,7 +328,7 @@ pub fn run() {
     if !platform::first_instance() {
         return;
     }
-    // Left hidden by a linnotch that couldn't put it back (a power cut). The dock hides it again if it's on.
+    // Left hidden by 1.0.0's desktop dock.
     #[cfg(windows)]
     taskbar::restore();
     // Started from inside VS Code (its terminal, an extension) the island inherits
@@ -400,22 +395,15 @@ pub fn run() {
             thread::spawn(move || watch(window, hwnd, origin, scale, width as f64 / scale, pill));
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![set_pill, inspect, convert_file, reveal, media::media_control, media::media_seek, media::media_art, library::scan_library, library::track_art, library::read_tracks, system::open_app, system::dismiss_notification,
+        .invoke_handler(tauri::generate_handler![ffmpeg::ffmpeg_missing, ffmpeg::ffmpeg_install, set_pill, inspect, convert_file, reveal, media::media_control, media::media_seek, media::media_art, library::scan_library, library::track_art, library::read_tracks, system::open_app, system::dismiss_notification,
             clipboard::clipboard_list, clipboard::clipboard_copy, clipboard::clipboard_paste, clipboard::clipboard_remove, clipboard::clipboard_clear,
             screenshots::screenshots, screenshots::screenshot_copy, screenshots::screenshot_open,
             downloads::open_download, openwith::apps_for, openwith::open_with, radio::radio_watch, radio::radio_stop,
             dev::focus_window, dev::ports, dev::stop_port, dev::open_url, dev::meters, dev::github, dev::dev_setup, dev::install_cli, dev::connect_claude, clipboard::clipboard_write,
             dev::answer_ask, dev::free_port, dev::containers, dev::stop_container, dev::shell_watch, notes::notes_list, notes::note_read, notes::note_write, notes::note_new, notes::note_import, notes::note_delete, notes::note_open, update::update_check, update::update_install,
-            focus::focus_apps, focus::focus_app, focus::focus_set, focus::focus_clear, pins::pin_info, pins::pin_open, startup_get, startup_set, quit, stats::system_now, stats::system_about,
-            dock::dock_set, dock::dock_alive, dock::dock_size, dock::dock_refresh, dock::dock_open, dock::dock_click, dock::dock_show, dock::dock_shut, dock::dock_windows, dock::dock_panel, dock::dock_menu, dock::dock_close, dock::dock_key, dock::dock_taskbar, dock::dock_bin_icon, dock::dock_bin_open])
-        .build(tauri::generate_context!())
-        .expect("error while running tauri application")
-        .run(|_, event| {
-            if let tauri::RunEvent::Exit = event {
-                #[cfg(windows)]
-                taskbar::restore();
-            }
-        });
+            focus::focus_apps, focus::focus_app, focus::focus_set, focus::focus_clear, pins::pin_info, pins::pin_open, startup_get, startup_set, quit, stats::system_now, stats::system_about])
+        .run(tauri::generate_context!())
+        .expect("error while running tauri application");
 }
 
 #[cfg(test)]

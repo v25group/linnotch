@@ -169,14 +169,6 @@ pub fn left_button_held() -> bool {
     (unsafe { GetAsyncKeyState(VK_LBUTTON.0 as i32) }) < 0
 }
 
-/// Whether a mouse button went down, now or since the last time this was asked.
-pub fn mouse_pressed() -> bool {
-    use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON};
-    // Both are always asked: that's what resets them.
-    let [left, right] = [VK_LBUTTON, VK_RBUTTON].map(|k| unsafe { GetAsyncKeyState(k.0 as i32) } != 0);
-    left || right
-}
-
 /// Whether Shift is held right now, whichever window has focus.
 pub fn shift_held() -> bool {
     use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_SHIFT};
@@ -243,35 +235,19 @@ pub fn clipboard_is_private() -> bool {
 /// The last window the user worked in that isn't the island: where "paste" should go.
 static LAST_OTHER_WINDOW: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
 
+/// Start, the taskbar and its menus: nothing to paste into.
+fn is_shell(hwnd: isize) -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::GetClassNameW;
+    let mut class = [0u16; 64];
+    let n = unsafe { GetClassNameW(HWND(hwnd as *mut _), &mut class) } as usize;
+    matches!(String::from_utf16_lossy(&class[..n]).as_str(), "Shell_TrayWnd" | "Shell_SecondaryTrayWnd" | "Windows.UI.Core.CoreWindow"
+        | "Xaml_WindowedPopupClass" | "TopLevelWindowForOverflowXamlIsland" | "XamlExplorerHostIslandWindow")
+}
+
 pub fn remember_foreground(foreground: isize, island: isize) {
-    // The desktop dock is ours too, so its process is what counts.
-    // Nor are Start, the taskbar and its menus something to go back to.
-    if foreground != 0 && foreground != island && !same_app(foreground, island) && !crate::winmenu::is_shell(&crate::dock::class_of(HWND(foreground as *mut _))) {
+    if foreground != 0 && foreground != island && !same_app(foreground, island) && !is_shell(foreground) {
         LAST_OTHER_WINDOW.store(foreground, std::sync::atomic::Ordering::Relaxed);
     }
-}
-
-pub fn last_other_window() -> isize {
-    LAST_OTHER_WINDOW.load(std::sync::atomic::Ordering::Relaxed)
-}
-
-/// Presses keys together, as a shortcut: all down in order, then up again.
-pub fn press(keys: &[windows::Win32::UI::Input::KeyboardAndMouse::VIRTUAL_KEY]) -> Result<(), String> {
-    use windows::Win32::UI::Input::KeyboardAndMouse::{INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput};
-    let key = |vk, flags| INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: vk, dwFlags: flags, ..Default::default() } } };
-    let all: Vec<INPUT> = keys.iter().map(|k| key(*k, KEYBD_EVENT_FLAGS(0))).chain(keys.iter().rev().map(|k| key(*k, KEYEVENTF_KEYUP))).collect();
-    let sent = unsafe { SendInput(&all, size_of::<INPUT>() as i32) };
-    if sent as usize == all.len() { Ok(()) } else { Err("Windows didn't take the keys".into()) }
-}
-
-/// Puts a window in front and gives it the keyboard.
-pub fn focus(hwnd: isize) {
-    use windows::Win32::UI::Input::KeyboardAndMouse::{INPUT, INPUT_MOUSE, SendInput};
-    use windows::Win32::UI::WindowsAndMessaging::SetForegroundWindow;
-    // Windows only lets the program that had the last input do this. An empty mouse event, which
-    // does nothing else, makes that us.
-    unsafe { SendInput(&[INPUT { r#type: INPUT_MOUSE, ..Default::default() }], size_of::<INPUT>() as i32) };
-    let _ = unsafe { SetForegroundWindow(HWND(hwnd as *mut _)) };
 }
 
 /// Whether two windows belong to the same process (an app's dialog counts as the app).

@@ -14,7 +14,6 @@ linnotch/
 │   ├── components/           Shared pieces: icons (Hugeicons), tooltips, the dial
 │   ├── lib/                  Small helpers: storage (localStorage that never throws)
 │   ├── island/               The resting notch, its pop-ups (battery, volume, notifications…), hiding it and its menu
-│   ├── dock/                 The desktop dock, a second window (main.tsx picks the page by window)
 │   └── features/             One folder per tab or feature
 │       ├── music/            Now playing, local library + player, radio
 │       ├── system/           System tab: how busy the PC is
@@ -36,6 +35,8 @@ linnotch/
 │   ├── src/library.rs        Music folder scan, tags, cover art
 │   ├── src/radio.rs          Song-on-air titles from radio streams
 │   ├── src/convert.rs        File conversion through FFmpeg
+│   ├── src/ffmpeg.rs         Downloads FFmpeg when the PC has none: one pinned build
+│   ├── src/fetch.rs          Downloads that must match a pinned size and SHA-256
 │   ├── src/openwith.rs       Apps that can open a file, and launching them
 │   ├── src/clipboard.rs      Clipboard history and the secret guard
 │   ├── src/screenshots.rs    New screenshots
@@ -44,9 +45,7 @@ linnotch/
 │   ├── src/notes.rs          Notes files
 │   ├── src/focus.rs          Focus sessions: keeps other apps out of the way
 │   ├── src/pins.rs           Bookshelf pins
-│   ├── src/dock.rs           Desktop dock: open windows, clicks, when it's out of the way
-│   ├── src/winmenu.rs        Windows' own menus and tray panel for the dock, opened from the hidden taskbar
-│   ├── src/taskbar.rs        Hides the Windows taskbar for the dock, and the guard that brings it back
+│   ├── src/taskbar.rs        Brings the taskbar back for people who had 1.0.0's desktop dock on
 │   ├── src/dev.rs            Developer tab: local endpoint, ports, Docker, GitHub, setup and cleanup
 │   ├── src/update.rs         Signed updates from GitHub releases
 │   ├── src/bin/notch.rs      The `notch` command (a separate small console program)
@@ -79,7 +78,6 @@ npm test                              # TypeScript, the parser self-checks and t
 9. **Always-on-top is re-asserted** on every foreground change and once a second (not during fullscreen apps). `alwaysOnTop` alone lets newly opened apps end up above the island.
 10. **Only one linnotch runs at a time** (the named mutex `Local\linnotch.island`). A dev build and an installed copy can't run together; quit one from the tray first.
 11. **An unreadable file isn't an empty one.** Before changing something of the user's (PATH, shell profiles, Claude's settings, notes), read it with an error for anything but "not found", and write with `platform::write_atomic`. Otherwise one failed read wipes it.
-12. **The Windows taskbar must always come back.** Save the user's setting to a file before touching it, hide it only once the dock's page is running, and leave the guard process (`--taskbar-guard`) detached, so killing linnotch and its children doesn't stop it.
+12. **Keep `taskbar.rs` and `--restore-taskbar`.** 1.0.0 had a desktop dock that hid the Windows taskbar. Someone who updates from it with the dock on gets their taskbar back only through these.
 13. **tao drops click-through** when it creates, sizes or moves a window. Set it again afterwards, or the invisible part of the window blocks clicks.
 14. **Never shorten what Allow / Deny shows.** A question is shown whole or handed to the terminal, and every answer carries the number of the question it's for.
-15. **Menus come from the hidden taskbar** (winmenu.rs), so the bar has to be in place and still before one opens; `line_up` waits for that. `align_home` puts it back, and `taskbar::restore` calls it too, for when linnotch ends with a menu open.

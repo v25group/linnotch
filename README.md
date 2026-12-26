@@ -27,7 +27,7 @@ Made by [V25Group](https://www.v25group.com/) (Venticinque Aeyon Groupe).
 | **Screenshots** | Recent screenshots: drag them into any app, copy, or open. |
 | **Bookshelf** | Apps, folders and files you pin, opened in one click. Hidden at first: add it in Settings → Tabs. |
 | **Developer** | See below. Off on a new install: turn it on in Settings → Tabs. |
-| **Settings** | **About**: version, updates (install now, or automatically), and **Look** (Kit the fox, or just Kit's eyes following your mouse). **Shortcuts**: every keyboard shortcut. **Tabs**: choose which tabs the dock shows (at least 4), or open a hidden one. **Dock**: the desktop dock. |
+| **Settings** | **About**: version, updates (install now, or automatically), and **Look** (Kit the fox, or just Kit's eyes following your mouse). **Shortcuts**: every keyboard shortcut. **Tabs**: choose which tabs the dock shows (at least 4), or open a hidden one. |
 
 ### Hide the notch
 
@@ -35,18 +35,7 @@ Right-click the island → **Hide the notch** (also in Settings → About). The 
 
 While it's hidden, only what needs you comes out: timers and alarms, the next calendar event, a low battery, Claude Code waiting for an answer, and an app that Focus minimised. Right-click the bend → **Always show the notch** brings it back.
 
-### Desktop dock (beta)
-
-Small rounded tiles at the bottom of your main screen, in place of the Windows taskbar. Off at first: turn it on in **Settings → Dock**, where you also pick the tiles: Auto (follows the system's light or dark mode), Light or Dark.
-
-- Shows the apps pinned to your Windows taskbar, in the same order, and follows when you change them there. Search and task view show only if your taskbar has them; the Recycle Bin is a switch in Settings.
-- Click an app to open it, bring it to the front, or minimise it. With several windows open, a click shows them to choose from; resting the mouse on an app does too. Middle-click or Shift + click opens another window.
-- Right-click an app for its Windows menu: recent files, tasks, pin or unpin, close. Start, network, volume, battery and the clock have theirs too. Right-click the arrow for Task Manager, taskbar settings, the real taskbar, or to turn the dock off.
-- A window that needs the space hides the dock. Touch the bottom edge of the screen to get it back.
-- The right corner has Wi-Fi, volume and battery (click for quick settings, scroll to change the volume) and the clock (click for notifications and the calendar). The arrow opens the hidden tray icons. Icons set to always show, and the keyboard language, stay on the Windows taskbar: right-click the arrow → **Show Windows taskbar**, or switch language with Win + Space.
-- Your taskbar comes back when you turn the dock off or quit linnotch, even if it crashes. On other screens, the Windows taskbar stays and hides itself.
-
-**Drag a file onto the notch** to open it with any app. Songs can play right in linnotch, and text files open as notes. **Hold Shift while dragging** to convert audio, video or images to another format (needs FFmpeg). **Hold Ctrl while dragging** to pin apps, folders or files to the Bookshelf.
+**Drag a file onto the notch** to open it with any app. Songs can play right in linnotch, and text files open as notes. **Hold Shift while dragging** to convert audio, video or images to another format (the first time, linnotch offers to download FFmpeg for it). **Hold Ctrl while dragging** to pin apps, folders or files to the Bookshelf.
 
 ### For developers
 
@@ -83,19 +72,18 @@ The installer can start linnotch when you sign in, and installs Microsoft Edge W
 
 **Optional extras:**
 
-- **FFmpeg**, for converting files: `winget install Gyan.FFmpeg`
 - **GitHub CLI**, for the GitHub pane: `winget install GitHub.cli`, then `gh auth login`
 
 **Quit or change settings:** right-click (or click) the linnotch icon in the system tray, where you'll find Start with Windows, Report an issue, and Quit. The island's own right-click menu has Settings, Do Not Disturb and Quit too.
 
-**Uninstall:** Settings → Apps → linnotch → Uninstall. This also removes everything the Developer tab set up: the `notch` command, the shell integration and the Claude Code hooks. Your notes in `Documents\linnotch\Notes` are kept.
+**Uninstall:** Settings → Apps → linnotch → Uninstall. This also removes everything the Developer tab set up: the `notch` command, the shell integration and the Claude Code hooks. It removes FFmpeg too, if linnotch downloaded it. Your notes in `Documents\linnotch\Notes` are kept.
 
 ## Privacy
 
 linnotch runs on your PC and has no account, analytics or tracking. It only goes online for:
 
 - **Radio:** the station list and streams, from Radio Browser and the stations themselves.
-- **GitHub:** only if you use the GitHub pane, through your own GitHub CLI.
+- **GitHub:** updates, FFmpeg if you choose to download it for converting files, and the GitHub pane if you use it, through your own GitHub CLI.
 
 Notifications, clipboard history, screenshots, notes and media info never leave your PC. Clipboard history lives only in memory.
 

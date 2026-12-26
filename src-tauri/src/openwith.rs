@@ -122,17 +122,6 @@ pub(crate) fn app_icon(aumid: &str) -> Option<String> {
     })
 }
 
-/// The name and icon Start shows for an app id.
-pub(crate) fn app_look(aumid: &str) -> (Option<String>, Option<String>) {
-    use windows::Win32::UI::Shell::SIGDN_NORMALDISPLAY;
-    let id = aumid.to_string();
-    let name = sta(move || unsafe {
-        let item: IShellItem = SHCreateItemInKnownFolder(&FOLDERID_AppsFolder, KF_FLAG_DEFAULT, &HSTRING::from(id)).ok()?;
-        item.GetDisplayName(SIGDN_NORMALDISPLAY).ok().map(take)
-    });
-    (name.filter(|n| !n.is_empty()), app_icon(aumid))
-}
-
 /// The icon Explorer shows for a file, folder, app or shortcut, as a PNG data: URL. With `preview`,
 /// its thumbnail instead where Windows has one (a photo, a video frame, a song's album art),
 /// falling back to the icon.
@@ -149,7 +138,7 @@ pub(crate) fn path_image(path: &str, preview: bool) -> Option<String> {
 }
 
 /// A 32-bit bitmap -> PNG data: URL. Shell images come with premultiplied alpha, icons without.
-pub(crate) fn bitmap_png(bitmap: HBITMAP, premultiplied: bool) -> Option<String> {
+fn bitmap_png(bitmap: HBITMAP, premultiplied: bool) -> Option<String> {
     unsafe {
         let dc = CreateCompatibleDC(None);
         let mut bmi = BITMAPINFO { bmiHeader: BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32, ..Default::default() }, ..Default::default() };

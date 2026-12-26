@@ -10,7 +10,6 @@ import { Icon, type IconName } from "../../components/icons";
 import { useTip } from "../../components/tooltip";
 import { load, save } from "../../lib/storage";
 import { ShortcutsView } from "./shortcuts";
-import { DockPanel, type DesktopDock } from "./dock";
 import { Switch, TabsPanel, type DockTabs, type HoverTab } from "./tabs";
 import logo from "../../assets/linnotch.png";
 import type { Tucked } from "../../island/hide";
@@ -235,11 +234,11 @@ function AboutPane({ updater, skin, tuck }: { updater: Updater; skin: ReturnType
   );
 }
 
-type Pane = "about" | "shortcuts" | "tabs" | "dock";
-const PANES: { id: Pane; label: string }[] = [{ id: "about", label: "About" }, { id: "shortcuts", label: "Shortcuts" }, { id: "tabs", label: "Tabs" }, { id: "dock", label: "Dock" }];
+type Pane = "about" | "shortcuts" | "tabs";
+const PANES: { id: Pane; label: string }[] = [{ id: "about", label: "About" }, { id: "shortcuts", label: "Shortcuts" }, { id: "tabs", label: "Tabs" }];
 
-export function SettingsView({ updater, skin, tuck, tabs, dock, onOpenTab }: {
-  updater: Updater; skin: ReturnType<typeof useSkin>; tuck: Tucked; tabs: DockTabs; dock: DesktopDock; onOpenTab: (id: HoverTab) => void;
+export function SettingsView({ updater, skin, tuck, tabs, onOpenTab }: {
+  updater: Updater; skin: ReturnType<typeof useSkin>; tuck: Tucked; tabs: DockTabs; onOpenTab: (id: HoverTab) => void;
 }) {
   const [pane, setPane] = useState<Pane>("about");
   const ready = updater.status.kind === "available";
@@ -256,7 +255,7 @@ export function SettingsView({ updater, skin, tuck, tabs, dock, onOpenTab }: {
           </button>
         ))}
       </div>
-      {pane === "about" ? <AboutPane updater={updater} skin={skin} tuck={tuck} /> : pane === "shortcuts" ? <ShortcutsView /> : pane === "dock" ? <DockPanel dock={dock} /> : <TabsPanel tabs={tabs} onOpen={onOpenTab} />}
+      {pane === "about" ? <AboutPane updater={updater} skin={skin} tuck={tuck} /> : pane === "shortcuts" ? <ShortcutsView /> : <TabsPanel tabs={tabs} onOpen={onOpenTab} />}
     </div>
   );
 }
