@@ -89,30 +89,62 @@ fn read(path: &Path) -> Result<Note, String> {
 pub struct NoteInfo {
     path: String,
     name: String,
-    /// The first line, for the list.
-    preview: String,
+    /// The first lines that aren't empty, for its card.
+    lines: Vec<String>,
+    /// Ticked and all items of its checklist.
+    done: u32,
+    total: u32,
     modified: u64,
 }
 
-/// Your notes, newest first.
+/// Whether a line is a checklist item, and if so whether it's ticked: "[ ] milk", "- [x] eggs". The
+/// same rule as src/features/notes/checklist.ts.
+fn item(line: &str) -> Option<bool> {
+    let line = line.trim_start();
+    let line = line.strip_prefix("- ").or(line.strip_prefix("* ")).unwrap_or(line);
+    let (mark, rest) = (line.get(..3)?, line.get(3..)?);
+    (rest.is_empty() || rest.starts_with(' ')).then_some(())?;
+    match mark {
+        "[ ]" => Some(false),
+        "[x]" | "[X]" => Some(true),
+        _ => None,
+    }
+}
+
+/// Every word of the search is somewhere in the note, whatever the case.
+fn matches(text: &str, query: &str) -> bool {
+    let text = text.to_lowercase();
+    query.to_lowercase().split_whitespace().all(|w| text.contains(w))
+}
+
+/// Your notes, newest first; with a query, only the ones that have it.
 #[tauri::command]
-pub fn notes_list() -> Result<Vec<NoteInfo>, String> {
-    let mut list: Vec<NoteInfo> = std::fs::read_dir(dir()?)
+pub async fn notes_list(query: Option<String>) -> Result<Vec<NoteInfo>, String> {
+    tauri::async_runtime::spawn_blocking(move || list(&dir()?, query.as_deref().unwrap_or(""))).await.map_err(|e| e.to_string())?
+}
+
+fn list(dir: &Path, query: &str) -> Result<Vec<NoteInfo>, String> {
+    let mut list: Vec<NoteInfo> = std::fs::read_dir(dir)
         .map_err(|e| e.to_string())?
         .flatten()
         .map(|e| e.path())
         .filter(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("txt")))
         .filter_map(|p| {
             let mut head = vec![];
-            std::fs::File::open(&p).ok()?.take(400).read_to_end(&mut head).ok()?;
-            // Only a preview, and 400 bytes can end inside a character, so here loosely is fine.
+            std::fs::File::open(&p).ok()?.take(MAX).read_to_end(&mut head).ok()?;
+            // Only shown, never saved, so here decoding loosely is fine.
             let head = String::from_utf8_lossy(head.strip_prefix(BOM).unwrap_or(&head)).replace(['\0', '\u{FFFD}'], "");
-            let preview = head.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("").chars().take(40).collect();
-            Some(NoteInfo { path: p.display().to_string(), name: p.file_stem()?.to_string_lossy().into_owned(), preview, modified: modified(&p) })
+            if !matches(&head, query) {
+                return None;
+            }
+            let lines = head.lines().map(str::trim).filter(|l| !l.is_empty()).take(3).map(|l| l.chars().take(80).collect()).collect();
+            let items: Vec<bool> = head.lines().filter_map(item).collect();
+            let done = items.iter().filter(|d| **d).count() as u32;
+            Some(NoteInfo { path: p.display().to_string(), name: p.file_stem()?.to_string_lossy().into_owned(), lines, done, total: items.len() as u32, modified: modified(&p) })
         })
         .collect();
     list.sort_by(|a, b| b.modified.cmp(&a.modified));
-    list.truncate(30);
+    list.truncate(300);
     Ok(list)
 }
 
@@ -209,6 +241,21 @@ mod tests {
         assert_eq!(decode(b"\xEF\xBB\xBFone\r\ntwo").unwrap(), "one\ntwo");
         assert!(decode(b"PK\x03\x04\x00\x00").is_err());
         assert!(decode(b"caf\xE9").is_err(), "an ANSI file isn't opened, so saving can't garble it");
+    }
+
+    #[test]
+    fn notes_are_listed_searched_and_counted() {
+        let dir = std::env::temp_dir().join(format!("linnotch-notes-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "\r\nShopping\r\n[ ] Milk\r\n- [x] Eggs\r\n[x](not one)\r\n").unwrap();
+        std::fs::write(dir.join("b.txt"), "Wi-Fi at the café").unwrap();
+        std::fs::write(dir.join("c.pdf"), "milk").unwrap();
+        let found = |q: &str| list(&dir, q).unwrap();
+        assert_eq!(found("").len(), 2);
+        let milk = found("MILK shop");
+        assert_eq!((milk.len(), milk[0].lines[0].as_str(), milk[0].done, milk[0].total), (1, "Shopping", 1, 2));
+        assert_eq!((found("CAFÉ").len(), found("milk café").len()), (1, 0));
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

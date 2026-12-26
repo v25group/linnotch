@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **A new Quick note tab:** your notes as cards, with a search through all their text. **Checklists** with boxes to tick (Enter starts the next item), **colours**, and **pinning** a note to the top. Notes are still plain text files that open in Notepad, where a checklist shows as `[ ]` and `[x]`.
+
 ## 1.1.0
 
 Two new tabs, Controls and the Tray, and a new look for Music, Clipboard, Notifications and Screenshots.
