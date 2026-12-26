@@ -344,7 +344,7 @@ function Card({ note, mark, when, onClick }: { note: NoteInfo; mark: Mark; when:
           const it = item(l);
           return (
             <span key={i} className="flex items-center gap-1.5">
-              {it && <span className={`grid size-2.5 shrink-0 place-items-center rounded-[3px] border ${it.done ? "border-[#4fd18b] bg-[#4fd18b]" : "border-white/45"}`} />}
+              {it && <span className={`grid size-2.5 shrink-0 place-items-center rounded-[3px] border ${it.done ? "border-(--tint) bg-(--tint)" : "border-white/45"}`} />}
               <span className={`truncate ${it?.done ? "text-white/40 line-through" : ""}`}>{plain(l)}</span>
             </span>
           );
@@ -352,7 +352,7 @@ function Card({ note, mark, when, onClick }: { note: NoteInfo; mark: Mark; when:
       </span>
       <span className="flex w-full items-center text-[10.5px] text-white/40 tabular-nums">
         <span className="flex-1">{when}</span>
-        {note.total > 0 && <span className={note.done === note.total ? "text-[#4fd18b]" : ""}>{note.done}/{note.total} done</span>}
+        {note.total > 0 && <span className={note.done === note.total ? "text-(--tint)" : ""}>{note.done}/{note.total} done</span>}
       </span>
     </button>
   );

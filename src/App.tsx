@@ -18,10 +18,11 @@ import { TimerView } from "./features/timer/view";
 import { SystemView } from "./features/system/system";
 import { ClipboardView, useClipboard } from "./features/clipboard/clipboard";
 import { DownloadCard, DownloadFlash, useDownloads, type Download } from "./features/downloads/downloads";
-import { forget } from "./lib/storage";
+import { forget, load, save } from "./lib/storage";
 import { sameChat } from "./features/notifications/store";
 import { useDnd } from "./features/notifications/dnd";
-import { DOCK, useDockTabs, type DockTabs, type HoverTab } from "./features/settings/tabs";
+import { useLook } from "./features/settings/look";
+import { useDockTabs, type DOCK, type DockTabs, type HoverTab } from "./features/settings/tabs";
 import { PinDropView, PinsView, usePins } from "./features/pins/pins";
 import { SkinContext, useSkin } from "./island/kit";
 import { NoteCard, NoteFlash, NotificationsView, useNoteColor } from "./features/notifications/notifications";
@@ -142,7 +143,7 @@ function DockButton({ item, index, active, busy, badge, onClick }: {
   }, [active]);
   return (
     <motion.button ref={ref} onClick={onClick} aria-label={item.label} {...useTip(item.label)}
-      className={`relative grid size-9 shrink-0 place-items-center rounded-[14px] transition-colors ${active ? "text-white" : "text-white/50 hover:text-white/85"}`}
+      className={`relative grid size-9 shrink-0 place-items-center rounded-[14px] transition-colors ${active ? "text-(--tint)" : "text-white/50 hover:text-white/85"}`}
       style={busy && !active ? { color: COLOR.tool } : undefined}
       initial={{ opacity: 0, y: -6, scale: 0.8 }} animate={{ opacity: 1, y: 0, scale: 1 }}
       transition={{ type: "spring", stiffness: 500, damping: 30, delay: 0.03 + index * 0.03 }}
@@ -170,7 +171,7 @@ function Dock({ tab, onChange, timerRunning, trayFull, awake, unread, waiting, t
     <div className="rounded-[20px] bg-black p-1" style={{ maxWidth: DOCK_MAX_WIDTH, boxShadow: "inset 0 0 0 1px rgb(255 255 255 / 0.08)" }}>
       {/* p-0.5 inside the scroll area keeps the unread badges, which sit just outside their button, from being clipped. */}
       <ScrollRow className="flex items-center gap-1 p-0.5">
-      {DOCK.filter((item) => tabs.shown(item.id)).map((item, i) => (
+      {tabs.list.map((item, i) => (
         <DockButton key={item.id} item={item} index={i} active={tab === item.id} busy={(item.id === "timer" && timerRunning) || (item.id === "tray" && trayFull) || (item.id === "controls" && awake)}
           badge={item.id === "notifications" ? unread : item.id === "dev" ? waiting : 0} onClick={() => onChange(item.id)} />
       ))}
@@ -300,6 +301,8 @@ function ProgressBar({ progress, color }: { progress: number | null; color: stri
   );
 }
 
+const LAST_TAB = "island.lastTab";
+
 // The Today tab is gone; so are the city and forecast it had saved.
 forget("island.place", "island.weather");
 
@@ -336,6 +339,7 @@ export default function App() {
   const dockTabs = useDockTabs(devTab);
   const pins = usePins();
   const skin = useSkin();
+  const look = useLook();
   const [ctrl, setCtrl] = useState(false);
   const files = useTray();
   const awake = useAwake();
@@ -401,11 +405,14 @@ export default function App() {
   // and no file is being converted.
   const updater = useUpdater(() => !hovered && !local.media?.playing && stage.kind !== "converting", useCallback((version: string) => show({ kind: "update", version }), [show]));
 
-  // What opens on a click: Now playing during a song, else System, else (System hidden) the timer,
-  // else the first tab in the dock.
-  const defaultTab: HoverTab = player.media && dockTabs.shown("music") ? "music"
+  // What opens on a click: the tab chosen in Settings, or the last one used. Automatic (also when that
+  // tab is hidden): Now playing during a song, else System, else (System hidden) the timer, else the
+  // first tab in the dock.
+  const lastTab = useRef(load(LAST_TAB) as HoverTab | null);
+  const chosen = dockTabs.opensOn === "last" ? lastTab.current : dockTabs.opensOn === "auto" ? null : dockTabs.opensOn;
+  const defaultTab: HoverTab = dockTabs.list.find((t) => t.id === chosen)?.id ?? (player.media && dockTabs.shown("music") ? "music"
     : dockTabs.shown("system") ? "system"
-    : dockTabs.shown("timer") ? "timer" : DOCK.find((t) => dockTabs.shown(t.id))!.id;
+    : dockTabs.shown("timer") ? "timer" : dockTabs.list[0].id);
   const [tab, setTab] = useState<HoverTab>(defaultTab);
   const [section, setSection] = useState<MusicSection>("playing");
   // A text file dropped on the notes tile, for the Notes tab to open.
@@ -445,6 +452,11 @@ export default function App() {
     setSection("playing");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hovered]);
+  useEffect(() => {
+    if (!hovered || lastTab.current === tab) return;
+    lastTab.current = tab;
+    save(LAST_TAB, tab);
+  }, [tab, hovered]);
   useEffect(() => {
     if (tab === "notifications" && hovered) markRead();
   }, [tab, hovered, unread, markRead]);
@@ -595,9 +607,11 @@ export default function App() {
   const resting = (stage.kind === "idle" || converting) && !hovered && !dragging;
   const openWith = dragging && !shift && !ctrl;
   const view = resting ? (flash ? "flash" : tucked || near || over ? "tucked" : "collapsed") : openWith ? "openwith" : dragging && ctrl ? "pin" : dragging ? "convert" : showHeld ? "held" : stage.kind === "idle" ? "hint" : stage.kind;
+  // The resting notch is drawn at the size chosen in Settings.
+  const rest = { width: (restWidth || 76) * look.scale, height: COLLAPSED.height * look.scale };
   const size =
     view === "collapsed"
-      ? { width: restWidth || 76, height: COLLAPSED.height }
+      ? rest
       : view === "tucked" ? { width: 120, height: COLLAPSED.height }
       : { width: WIDTH[view], height: contentHeight || COLLAPSED.height };
   const kind = "info" in stage && stage.info?.kind ? stage.info.kind : "none";
@@ -611,7 +625,7 @@ export default function App() {
   const dock = view === "hint" && !dragging;
   isNear.current = (x, y, was) => {
     const by = was ? NEAR_OUT : NEAR;
-    return Math.abs(x) < (restWidth || 76) / 2 + by && y < COLLAPSED.height / 2 + by;
+    return Math.abs(x) < rest.width / 2 + by && y < rest.height - COLLAPSED.height / 2 + by;
   };
   const hitHeight = size.height + ((tray || dock) && trayHeight ? TRAY_GAP + trayHeight : 0);
   const hitWidth = tray ? Math.max(size.width, TRAY_WIDTH) : size.width;
@@ -643,7 +657,7 @@ export default function App() {
     invoke("set_pill", { width: reportWidth, height: reportHeight, pinned }).catch(() => {});
   }, [reportWidth, reportHeight, pinned]);
 
-  const radius = view === "collapsed" || view === "tucked" ? 14 : view === "flash" && flash?.kind !== "volume" && flash?.kind !== "brightness" ? 22 : 26;
+  const radius = view === "collapsed" || view === "tucked" ? 14 * look.scale : view === "flash" && flash?.kind !== "volume" && flash?.kind !== "brightness" ? 22 : 26;
   const spring = { type: "spring", stiffness: 380, damping: 32 } as const;
   const conversion = converting ? { progress: converting.progress, color: accent } : null;
 
@@ -688,11 +702,13 @@ export default function App() {
             exit={{ opacity: 0, filter: "blur(6px)", transition: { duration: 0.12 } }}
           >
             {view === "collapsed" && (
+              <div style={{ zoom: look.scale }}>
               <Collapsed ref={restRef} battery={battery} privacy={privacy} event={event} tools={tools} conversion={conversion}
                 // Kit concentrates on a running task, bobs to music, else just hangs out.
                 mood={dev.running.length ? "focus" : playing ? "music" : "idle"} accent={player.color}
                 bars={playing ? <Bars playing color={player.color} /> : undefined}
                 dev={<DevChip dev={dev} meters={meters} />} />
+              </div>
             )}
 
             {view === "held" && held?.kind === "notification" && (
@@ -731,7 +747,7 @@ export default function App() {
                     {tab === "pins" && <PinsView pins={pins} />}
                     {tab === "notes" && <NotesView open={noteToOpen} onOpened={() => setNoteToOpen(null)} />}
                     {tab === "dev" && <DevView dev={dev} github={github} meters={meters} />}
-                    {tab === "settings" && <SettingsView updater={updater} skin={skin} tuck={{ tucked, set: (on) => (setOpened(true), tuck.set(on)) }} tabs={dockTabs} onOpenTab={setTab} />}
+                    {tab === "settings" && <SettingsView updater={updater} skin={skin} look={look} tuck={{ tucked, set: (on) => (setOpened(true), tuck.set(on)) }} tabs={dockTabs} onOpenTab={setTab} />}
                   </motion.div>
                 </AnimatePresence>
               </div>

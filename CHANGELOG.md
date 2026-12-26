@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **A new Quick note tab:** your notes as cards, with a search through all their text. **Checklists** with boxes to tick (Enter starts the next item), **colours**, and **pinning** a note to the top. Notes are still plain text files that open in Notepad, where a checklist shows as `[ ]` and `[x]`.
+- **A new Settings tab** in four parts: General, Look, Tabs and Shortcuts. New in it: **a colour** for switches, ticks and the open tab, **the size of the resting notch** (small, normal or large), **which tab the island opens on** (automatic as before, the last one you used, or always the same one), and **your own order for the tabs**: drag them, or use the arrow keys.
 
 ## 1.1.0
 

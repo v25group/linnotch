@@ -1,5 +1,6 @@
 // Small controls the tabs share.
 import { useEffect, useState } from "react";
+import { motion } from "motion/react";
 import { Icon, type IconName } from "./icons";
 import { useTip } from "./tooltip";
 
@@ -27,6 +28,15 @@ export function SearchBox({ value, onChange, placeholder, onEnter }: { value: st
         </button>
       )}
     </label>
+  );
+}
+
+export function Switch({ on, disabled, onClick, label }: { on: boolean; disabled?: boolean; onClick: () => void; label: string }) {
+  return (
+    <button role="switch" aria-checked={on} aria-label={label} disabled={disabled} onClick={onClick}
+      className={`relative h-4.5 w-8 shrink-0 rounded-full transition-colors disabled:opacity-35 ${on ? "bg-(--tint)" : "bg-white/15"}`}>
+      <motion.span className="absolute top-0.5 size-3.5 rounded-full bg-white shadow-[0_0_2px_rgb(0_0_0/0.35)]" animate={{ left: on ? 16 : 2 }} transition={{ type: "spring", stiffness: 500, damping: 34 }} />
+    </button>
   );
 }
 

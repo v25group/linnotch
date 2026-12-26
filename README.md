@@ -27,11 +27,11 @@ Made by [V25Group](https://www.v25group.com/) (Venticinque Aeyon Groupe).
 | **Screenshots** | Recent screenshots with a big preview: drag one into any app, copy it, get the text out of it (read on your PC, in the languages Windows has), or edit it: crop, draw, arrows, boxes, and hiding private parts. The original is kept. |
 | **Bookshelf** | Apps, folders and files you pin, opened in one click. Hidden at first: add it in Settings → Tabs. |
 | **Developer** | See below. Off on a new install: turn it on in Settings → Tabs. |
-| **Settings** | **About**: version, updates (install now, or automatically), and **Look** (Kit the fox, or just Kit's eyes following your mouse). **Shortcuts**: every keyboard shortcut. **Tabs**: choose which tabs the dock shows (at least 4), or open a hidden one. |
+| **Settings** | **General**: start with Windows, hide the notch, which tab the island opens on, and updates (install now, or automatically). **Look**: Kit the fox or just Kit's eyes, the size of the resting notch, and a colour. **Tabs**: drag them into your own order, choose which ones the dock shows (at least 4), or open a hidden one. **Shortcuts**: every keyboard shortcut. |
 
 ### Hide the notch
 
-Right-click the island → **Hide the notch** (also in Settings → About). The notch doesn't come back when the mouse leaves: nothing shows until you touch the middle of the top edge, and the bend opens the island as always. When you leave, it's hidden again. Shortcuts still open it.
+Right-click the island → **Hide the notch** (also in Settings → General). The notch doesn't come back when the mouse leaves: nothing shows until you touch the middle of the top edge, and the bend opens the island as always. When you leave, it's hidden again. Shortcuts still open it.
 
 While it's hidden, only what needs you comes out: timers and alarms, the next calendar event, a low battery, Claude Code waiting for an answer, and an app that Focus minimised. Right-click the bend → **Always show the notch** brings it back.
 

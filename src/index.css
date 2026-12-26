@@ -7,6 +7,11 @@
   }
 }
 
+/* The colour of switches, ticks and the open tab; Settings → Look changes it. */
+:root {
+  --tint: #4fd18b;
+}
+
 /* The window is transparent; only the pill should paint. */
 html,
 body {

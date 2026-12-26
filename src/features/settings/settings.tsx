@@ -1,5 +1,5 @@
-// The Settings tab: About (what linnotch is, its look, updates from src-tauri/src/update.rs), the
-// keyboard shortcuts, and which tabs the dock shows.
+// The Settings tab: General (starting, hiding, what it opens on, updates from src-tauri/src/update.rs),
+// Look (look.tsx), Tabs (tabs.tsx) and the keyboard shortcuts.
 // Updates install on their own by default, but only while the island is idle; the new version
 // says "Update completed" when it starts.
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -7,13 +7,16 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { motion } from "motion/react";
 import { Icon, type IconName } from "../../components/icons";
+import { Switch } from "../../components/controls";
+import { Now, Sections } from "../../components/dial";
 import { useTip } from "../../components/tooltip";
 import { load, save } from "../../lib/storage";
 import { ShortcutsView } from "./shortcuts";
-import { Switch, TabsPanel, type DockTabs, type HoverTab } from "./tabs";
+import { LookPane, type Look } from "./look";
+import { OpensOnCard, TabsPanel, type DockTabs, type HoverTab } from "./tabs";
 import logo from "../../assets/linnotch.png";
 import type { Tucked } from "../../island/hide";
-import { Fox, Kit, KitEyes, type Skin, type useSkin } from "../../island/kit";
+import { Kit, type useSkin } from "../../island/kit";
 
 type Update = { version: string; notes: string; size: number };
 type Status =
@@ -141,23 +144,16 @@ function UpdateCard({ updater }: { updater: Updater }) {
       </div>
       {s.kind === "downloading" && (
         <div className="mx-1 h-1 overflow-hidden rounded-full bg-white/10">
-          <motion.div className="h-full rounded-full bg-[#4fd18b]" animate={{ width: `${s.progress * 100}%` }} transition={{ duration: 0.2 }} />
+          <motion.div className="h-full rounded-full bg-(--tint)" animate={{ width: `${s.progress * 100}%` }} transition={{ duration: 0.2 }} />
         </div>
       )}
-      <button role="switch" aria-checked={auto} onClick={toggleAuto} className="flex items-center gap-2.5 px-1 text-left">
+      <div className="flex items-center gap-2.5 px-1">
         <span className="min-w-0 flex-1 text-[11.5px] text-white/60">Install updates automatically</span>
-        <span className={`relative h-4.5 w-8 shrink-0 rounded-full transition-colors ${auto ? "bg-[#4fd18b]" : "bg-white/15"}`}>
-          <motion.span className="absolute top-0.5 size-3.5 rounded-full bg-white" animate={{ left: auto ? 16 : 2 }} transition={{ type: "spring", stiffness: 500, damping: 34 }} />
-        </span>
-      </button>
+        <Switch on={auto} onClick={toggleAuto} label="Install updates automatically" />
+      </div>
     </div>
   );
 }
-
-const SKINS: { id: Skin; label: string; hint: string }[] = [
-  { id: "kit", label: "Kit", hint: "The fox, linnotch's own" },
-  { id: "eyes", label: "Eyes", hint: "Just Kit's eyes, following your mouse" },
-];
 
 function SwitchRow({ label, hint, on, onClick }: { label: string; hint: string; on: boolean | null; onClick: () => void }) {
   return (
@@ -182,80 +178,49 @@ function Switches({ tuck }: { tuck: Tucked }) {
   );
 }
 
-/** Who lives in the resting notch. Each choice is a live preview. */
-function LookOption({ skin, option }: { skin: ReturnType<typeof useSkin>; option: (typeof SKINS)[number] }) {
-  const on = skin.skin === option.id;
-  return (
-    <button onClick={() => skin.choose(option.id)} aria-pressed={on} {...useTip(option.hint)}
-      className={`flex items-center gap-2 rounded-xl py-1 pr-3 pl-1 transition-colors ${on ? "bg-white/12 ring-1 ring-white/30" : "bg-white/4 hover:bg-white/8"}`}>
-      <span className="grid h-7 w-11 shrink-0 place-items-center rounded-lg bg-black">
-        {option.id === "kit" ? <Fox mood="idle" size={20} /> : <KitEyes mood="idle" />}
-      </span>
-      <span className="text-[12px] font-medium">{option.label}</span>
-    </button>
-  );
-}
-
-/** Who lives in the resting notch, in one row. Each choice is a live preview. */
-function LookCard({ skin }: { skin: ReturnType<typeof useSkin> }) {
-  return (
-    <div className="flex items-center gap-2 rounded-2xl bg-white/5 py-1.5 pr-1.5 pl-3.5">
-      <div className="min-w-0 flex-1 text-[12.5px] font-medium">Look</div>
-      {SKINS.map((s) => <LookOption key={s.id} skin={skin} option={s} />)}
-    </div>
-  );
-}
-
-function AboutPane({ updater, skin, tuck }: { updater: Updater; skin: ReturnType<typeof useSkin>; tuck: Tucked }) {
+function GeneralPane({ updater, tuck, tabs }: { updater: Updater; tuck: Tucked; tabs: DockTabs }) {
   return (
     <div className="flex flex-col gap-2.5">
-      <div className="flex items-center gap-3 px-1">
-        <img src={logo} alt="" className="size-11 shrink-0 rounded-xl" draggable={false} />
-        <div className="min-w-0 flex-1">
-          <div className="text-[15px] font-semibold">linnotch</div>
-          <div className="truncate text-[11.5px] text-white/45">A Dynamic Island for Windows · version {__APP_VERSION__}</div>
-        </div>
-      </div>
-      <UpdateCard updater={updater} />
       <Switches tuck={tuck} />
-      <LookCard skin={skin} />
-      {/* Who makes it, and where to report things. */}
-      <div className="flex items-center gap-1.5 px-1 text-[10.5px] text-white/35">
+      <OpensOnCard tabs={tabs} />
+      <UpdateCard updater={updater} />
+      {/* What it is, who makes it, and where to report things. */}
+      <div className="flex items-center gap-1.5 px-1 text-[11px] text-white/40">
+        <img src={logo} alt="" className="size-5 rounded-md" draggable={false} />
+        <span className="font-medium text-white/75">linnotch {__APP_VERSION__}</span>
         <span>by</span>
         <button onClick={link("https://www.v25group.com/")} className="hover:text-white/75">V25Group</button>
-        <span>·</span>
+        <span className="flex-1" />
         <button onClick={link("https://github.com/v25group/linnotch")} className="hover:text-white/75">GitHub</button>
         <span>·</span>
         <button onClick={link("https://github.com/v25group/linnotch/issues")} className="hover:text-white/75">Report an issue</button>
-        <span className="flex-1" />
-        <span>MIT</span>
       </div>
     </div>
   );
 }
 
-type Pane = "about" | "shortcuts" | "tabs";
-const PANES: { id: Pane; label: string }[] = [{ id: "about", label: "About" }, { id: "shortcuts", label: "Shortcuts" }, { id: "tabs", label: "Tabs" }];
+type Pane = "general" | "look" | "tabs" | "shortcuts";
+const PANES: { id: Pane; label: string; icon: IconName }[] = [
+  { id: "general", label: "General", icon: "settings" },
+  { id: "look", label: "Look", icon: "colour" },
+  { id: "tabs", label: "Tabs", icon: "tabs" },
+  { id: "shortcuts", label: "Shortcuts", icon: "keyboard" },
+];
 
-export function SettingsView({ updater, skin, tuck, tabs, onOpenTab }: {
-  updater: Updater; skin: ReturnType<typeof useSkin>; tuck: Tucked; tabs: DockTabs; onOpenTab: (id: HoverTab) => void;
+export function SettingsView({ updater, skin, look, tuck, tabs, onOpenTab }: {
+  updater: Updater; skin: ReturnType<typeof useSkin>; look: Look; tuck: Tucked; tabs: DockTabs; onOpenTab: (id: HoverTab) => void;
 }) {
-  const [pane, setPane] = useState<Pane>("about");
-  const ready = updater.status.kind === "available";
+  const [pane, setPane] = useState<Pane>("general");
   return (
-    <div className="flex flex-col gap-2.5">
-      {/* The same pills as the Developer tab. */}
-      <div className="flex gap-1 px-1">
-        {PANES.map((p) => (
-          <button key={p.id} onClick={() => setPane(p.id)}
-            className={`relative flex h-7 items-center gap-1.5 rounded-full px-2.5 text-[12px] font-medium transition-colors ${pane === p.id ? "text-black" : "bg-white/8 text-white/70 hover:bg-white/14"}`}>
-            {pane === p.id && <motion.span layoutId="about-pane" className="absolute inset-0 rounded-full bg-white" transition={{ type: "spring", stiffness: 500, damping: 36 }} />}
-            <span className="relative">{p.label}</span>
-            {p.id === "about" && ready && <span className="relative size-1.5 rounded-full bg-[#4fd18b]" />}
-          </button>
-        ))}
+    <div className="flex flex-col gap-2.5 px-1">
+      <div className="flex h-6 items-center justify-between gap-2">
+        <div className="text-[13px] font-semibold">{pane === "general" ? "Settings" : PANES.find((p) => p.id === pane)!.label}</div>
+        <Now />
+        <Sections id="settings-pane" items={PANES} value={pane} onPick={setPane} counts={{ general: updater.status.kind === "available" ? 1 : 0 }} />
       </div>
-      {pane === "about" ? <AboutPane updater={updater} skin={skin} tuck={tuck} /> : pane === "shortcuts" ? <ShortcutsView /> : <TabsPanel tabs={tabs} onOpen={onOpenTab} />}
+      {pane === "general" ? <GeneralPane updater={updater} tuck={tuck} tabs={tabs} />
+        : pane === "look" ? <LookPane look={look} skin={skin} />
+        : pane === "tabs" ? <TabsPanel tabs={tabs} onOpen={onOpenTab} /> : <ShortcutsView />}
     </div>
   );
 }

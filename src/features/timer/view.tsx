@@ -176,7 +176,7 @@ function Todo({ todo, onChange }: { todo: string; onChange: (text: string) => vo
   if (todo) return (
     <div className="flex h-7.5 min-w-0 flex-1 items-center gap-2 rounded-full bg-white/6 pr-1.5 pl-2">
       <button onClick={finish} disabled={done} aria-label="Done" {...doneTip}
-        className={`grid size-4.5 shrink-0 place-items-center rounded-full transition-colors ${done ? "bg-[#4fd18b] text-black" : "text-transparent ring-[1.5px] ring-[#ffa04d]/70 ring-inset hover:text-[#ffa04d]"}`}>
+        className={`grid size-4.5 shrink-0 place-items-center rounded-full transition-colors ${done ? "bg-(--tint) text-black" : "text-transparent ring-[1.5px] ring-[#ffa04d]/70 ring-inset hover:text-[#ffa04d]"}`}>
         <Icon name="check" size={12} />
       </button>
       <span className={`min-w-0 flex-1 truncate text-[12px] transition-colors ${done ? "text-white/40 line-through" : "text-white/90"}`}>{todo}</span>

@@ -28,7 +28,7 @@ linnotch/
 │       ├── controls/         Controls: volume, brightness, sound output, microphone, keep awake
 │       ├── developer/        Developer tab: tasks, Claude Code, ports, GitHub, tools
 │       ├── pins/             Bookshelf: pinned apps, folders and files
-│       └── settings/         Settings tab: version, updates, look, shortcuts, which tabs show
+│       └── settings/         Settings tab: updates, look, shortcuts, the dock's tabs and order
 ├── src-tauri/                The Rust side
 │   ├── src/lib.rs            Startup, the window watch loop, global shortcuts, tray, commands list
 │   ├── src/platform.rs       Every Win32 window trick (click-through, always on top, foreground…)

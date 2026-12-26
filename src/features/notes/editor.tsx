@@ -79,7 +79,7 @@ export function Editor({ ref, text, plain, disabled, background, onChange }: {
                       <button role="checkbox" aria-checked={it.done} aria-label={it.text || "Empty item"} tabIndex={-1}
                         onPointerDown={(e) => e.preventDefault()} onMouseDown={(e) => e.preventDefault()} onClick={() => apply(tick(text, at), true)}
                         style={{ right: 3 }}
-                        className={`pointer-events-auto absolute top-1/2 grid size-3.25 -translate-y-1/2 cursor-pointer place-items-center rounded-[4px] border transition-colors ${it.done ? "border-[#4fd18b] bg-[#4fd18b] text-black" : "border-white/45 bg-[#1c1c1e] hover:border-white"}`}>
+                        className={`pointer-events-auto absolute top-1/2 grid size-3.25 -translate-y-1/2 cursor-pointer place-items-center rounded-[4px] border transition-colors ${it.done ? "border-(--tint) bg-(--tint) text-black" : "border-white/45 bg-[#1c1c1e] hover:border-white"}`}>
                         {it.done && <Icon name="check" size={10} />}
                       </button>
                     </span>

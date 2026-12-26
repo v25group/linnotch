@@ -95,7 +95,7 @@ export function IslandMenu({ at, items, onClose }: { at: MenuAt | null; items: M
                   className={`flex w-full items-center gap-2.5 rounded-[11px] px-2.5 text-left text-[12.5px] font-medium transition-colors hover:bg-white/10 ${item.danger ? "text-[#ff8a80]" : "text-white/90"}`}>
                   <span className="opacity-70"><Icon name={item.icon} size={15} /></span>
                   <span className="min-w-0 flex-1 truncate">{item.label}</span>
-                  {item.checked && <span className="text-[#4fd18b]"><Icon name="check" size={14} /></span>}
+                  {item.checked && <span className="text-(--tint)"><Icon name="check" size={14} /></span>}
                 </button>
               </div>
             ))}

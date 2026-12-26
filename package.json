@@ -19,7 +19,7 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "tauri": "tauri",
-    "test": "tsc --noEmit && node scripts/smart.test.ts && node scripts/timeparse.test.ts && node scripts/code.test.ts && node scripts/checklist.test.ts && cargo test --manifest-path src-tauri/Cargo.toml"
+    "test": "tsc --noEmit && node scripts/smart.test.ts && node scripts/timeparse.test.ts && node scripts/code.test.ts && node scripts/checklist.test.ts && node scripts/order.test.ts && cargo test --manifest-path src-tauri/Cargo.toml"
   },
   "dependencies": {
     "@crabnebula/tauri-plugin-drag": "^2.1.0",

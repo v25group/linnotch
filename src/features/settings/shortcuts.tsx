@@ -1,6 +1,5 @@
 // The global shortcuts, as people see them. Rust registers the same list (SHORTCUTS in
 // src-tauri/src/lib.rs) and sends the action name as a "shortcut" event. Shown in Settings → Shortcuts.
-import { Icon } from "../../components/icons";
 
 export const SHORTCUTS = [
   { key: "Space", action: "Play / pause" },
@@ -18,7 +17,7 @@ export const SHORTCUTS = [
 
 function Key({ children, wide }: { children: React.ReactNode; wide?: boolean }) {
   return (
-    <kbd className={`grid h-6 shrink-0 place-items-center rounded-md bg-white/10 font-sans text-[11px] font-semibold text-white/90 ${wide ? "px-2" : "w-6"}`}
+    <kbd className={`grid h-5 shrink-0 place-items-center rounded-md bg-white/10 font-sans text-[11px] font-semibold text-white/90 ${wide ? "px-2" : "w-5"}`}
       style={{ boxShadow: "inset 0 -1px 0 rgb(255 255 255 / 0.1)" }}>
       {children}
     </kbd>
@@ -28,26 +27,22 @@ function Key({ children, wide }: { children: React.ReactNode; wide?: boolean }) 
 export function ShortcutsView() {
   return (
     <div className="flex flex-col gap-2.5">
-      <div className="flex items-center gap-2 px-1">
-        <span className="text-white/50"><Icon name="keyboard" size={16} /></span>
-        <div className="min-w-0 flex-1 text-[13px] font-semibold">Keyboard shortcuts</div>
-        {/* Every shortcut starts with the same two keys, so they're said once. */}
-        <span className="flex items-center gap-1 text-[11px] text-white/45">
-          Hold <Key wide>Ctrl</Key> + <Key wide>Alt</Key> then
-        </span>
+      {/* Every shortcut starts with the same two keys, so they're said once. */}
+      <div className="flex items-center gap-1 px-1 text-[11.5px] text-white/45">
+        Hold <Key wide>Ctrl</Key> + <Key wide>Alt</Key> then press
       </div>
-      <div className="grid grid-cols-2 gap-1.5">
+      <div className="grid grid-cols-2 gap-1">
         {SHORTCUTS.map((s) => (
-          <div key={s.key} className="flex min-w-0 items-center gap-2.5 rounded-xl bg-white/5 px-2 py-1.5">
+          <div key={s.key} className="flex min-w-0 h-7.5 items-center gap-2.5 rounded-xl bg-white/5 px-2">
             <Key wide={s.key.length > 1}>{s.key}</Key>
             <span className="truncate text-[12px] text-white/75">{s.action}</span>
           </div>
         ))}
-        <div className="flex min-w-0 items-center gap-2.5 rounded-xl bg-white/5 px-2 py-1.5">
+        <div className="flex min-w-0 h-7.5 items-center gap-2.5 rounded-xl bg-white/5 px-2">
           <Key wide>Shift</Key>
           <span className="truncate text-[12px] text-white/75">+ drag a file: convert</span>
         </div>
-        <div className="flex min-w-0 items-center gap-2.5 rounded-xl bg-white/5 px-2 py-1.5">
+        <div className="flex min-w-0 h-7.5 items-center gap-2.5 rounded-xl bg-white/5 px-2">
           <Key wide>Ctrl</Key>
           <span className="truncate text-[12px] text-white/75">+ drag: pin to Bookshelf</span>
         </div>
