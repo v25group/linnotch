@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { Round } from "../../components/controls";
 import { BLUE, Dial, Now, Panel, YELLOW, atText, type Tone } from "../../components/dial";
 import { Icon, type IconName } from "../../components/icons";
 import { useTip } from "../../components/tooltip";
@@ -98,6 +99,30 @@ const deviceIcon = (name: string): IconName => (/head(phone|set)|ear|buds|pods|h
 
 const LENGTHS = [{ label: "30 min", minutes: 30 }, { label: "1 hour", minutes: 60 }, { label: "2 hours", minutes: 120 }, { label: "Until I turn it off", minutes: 0 }];
 
+/** Restart and shut down, at the right of the header. Both ask first; Cancel takes the place of the
+    buttons, so a double click can't answer for you. */
+function Power({ onError }: { onError: (e: string) => void }) {
+  const [asking, setAsking] = useState<"restart" | "shutdown" | null>(null);
+  useEffect(() => {
+    if (!asking) return;
+    const id = setTimeout(() => setAsking(null), 5000);
+    return () => clearTimeout(id);
+  }, [asking]);
+  const quiet = "size-6 bg-white/8 text-white/60 hover:bg-white/14 hover:text-white";
+  return asking ? (
+    <div className="flex items-center gap-1">
+      <button onClick={() => (setAsking(null), invoke("power", { action: asking }).catch((e) => onError(String(e))))}
+        className="h-6 rounded-full bg-[#ff453a] px-2.5 text-[11px] font-semibold text-white hover:brightness-110">{asking === "restart" ? "Restart now" : "Shut down now"}</button>
+      <button onClick={() => setAsking(null)} className="h-6 w-14 rounded-full bg-white/8 text-[11px] font-medium text-white/70 hover:bg-white/14 hover:text-white">Cancel</button>
+    </div>
+  ) : (
+    <div className="flex items-center gap-1">
+      <Round icon="reset" label="Restart" size={12.5} className={quiet} onClick={() => setAsking("restart")} />
+      <Round icon="power" label="Shut down" size={12.5} className={quiet} onClick={() => setAsking("shutdown")} />
+    </div>
+  );
+}
+
 export function ControlsView({ awake, dnd, onDnd, micUsers }: { awake: Awake; dnd: boolean; onDnd: () => void; micUsers: string[] }) {
   const [now, setNow] = useState<Controls | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -138,6 +163,7 @@ export function ControlsView({ awake, dnd, onDnd, micUsers }: { awake: Awake; dn
       <div className="flex h-6 items-center gap-2">
         <div className="text-[13px] font-semibold">Controls</div>
         <div role="status" className="flex min-w-0 flex-1 justify-center">{error ? <span className="truncate text-[11px] text-[#ff8a80]">{error}</span> : <Now />}</div>
+        <Power onError={setError} />
       </div>
       <Panel dial={
         <Dial role="img" turns={(screen ? light : muted ? 0 : volume) / 100} time={now && (screen || now.volume) ? `${screen ? light : volume}%` : "–"} caption={screen ? "Brightness" : muted ? "Muted" : "Volume"}

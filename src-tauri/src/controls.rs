@@ -257,9 +257,42 @@ pub fn awake_set(minutes: Option<u32>) -> Option<i64> {
     Some(until)
 }
 
+/// The arguments for Windows' shutdown.exe. No waiting time: with one, Windows closes apps by force.
+/// Like this an app with unsaved work can still stop it, as from the Start menu.
+fn power_args(action: &str) -> Option<&'static [&'static str]> {
+    match action {
+        "shutdown" => Some(&["/s", "/hybrid", "/t", "0"]),
+        "restart" => Some(&["/r", "/t", "0"]),
+        _ => None,
+    }
+}
+
+/// Shuts the PC down or restarts it. The UI asks first.
+#[tauri::command]
+pub async fn power(action: String) -> Result<(), String> {
+    com(move || {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let args = power_args(&action).ok_or("unknown action")?;
+        let exe = std::path::Path::new(&std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into())).join(r"System32\shutdown.exe");
+        let done = std::process::Command::new(exe).args(args).creation_flags(CREATE_NO_WINDOW).status().map_err(|e| e.to_string())?;
+        if done.success() { Ok(()) } else { Err(format!("Windows wouldn't {}.", if action == "restart" { "restart" } else { "shut down" })) }
+    })
+    .await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn turning_off_never_forces_apps_to_close() {
+        for action in ["shutdown", "restart"] {
+            let args = power_args(action).unwrap();
+            assert!(args.ends_with(&["/t", "0"]) && !args.contains(&"/f"));
+        }
+        assert!(power_args("/m").is_none());
+    }
 
     #[test]
     fn staying_awake_ends_when_told() {
