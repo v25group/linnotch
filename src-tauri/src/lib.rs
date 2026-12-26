@@ -396,7 +396,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![ffmpeg::ffmpeg_missing, ffmpeg::ffmpeg_install, set_pill, inspect, convert_file, reveal, media::media_control, media::media_seek, media::media_art, library::scan_library, library::track_art, library::read_tracks, system::open_app, system::dismiss_notification,
-            clipboard::clipboard_list, clipboard::clipboard_copy, clipboard::clipboard_paste, clipboard::clipboard_remove, clipboard::clipboard_clear,
+            clipboard::clipboard_list, clipboard::clipboard_copy, clipboard::clipboard_paste, clipboard::clipboard_remove, clipboard::clipboard_clear, clipboard::clipboard_pin, clipboard::clipboard_open,
             screenshots::screenshots, screenshots::screenshot_copy, screenshots::screenshot_open,
             downloads::open_download, openwith::apps_for, openwith::open_with, radio::radio_watch, radio::radio_stop,
             dev::focus_window, dev::ports, dev::stop_port, dev::open_url, dev::meters, dev::github, dev::dev_setup, dev::install_cli, dev::connect_claude, clipboard::clipboard_write,

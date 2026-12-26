@@ -365,8 +365,12 @@ export default function App() {
   const radio = useRadio();
   const recents = useRecents(local);
   const playlists = usePlaylists();
-  // The island's own player wins while it plays, or when nothing else is playing.
-  const player = local.media && (local.media.playing || !system.media?.playing) ? local : system;
+  // The island's own player wins while it plays. With both paused, the one that played last stays:
+  // pausing Spotify mustn't bring back a song linnotch played an hour ago.
+  const lastPlayed = useRef<"local" | "system">("local");
+  if (local.media?.playing) lastPlayed.current = "local";
+  else if (system.media?.playing) lastPlayed.current = "system";
+  const player = (lastPlayed.current === "local" ? local.media : !system.media && local.media) ? local : system;
   // A timer or alarm pauses whatever's playing so it can be heard, and plays it again once its
   // pop-up has gone.
   const pausedFor = useRef<"local" | "system" | null>(null);

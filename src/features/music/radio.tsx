@@ -4,7 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "motion/react";
 import { Icon } from "../../components/icons";
 import { Bars } from "./media";
-import { SearchBox, type LocalPlayer, type Track } from "./library";
+import { SearchBox } from "../../components/controls";
+import { type LocalPlayer, type Track } from "./library";
 import { load, save } from "../../lib/storage";
 import { Kit } from "../../island/kit";
 

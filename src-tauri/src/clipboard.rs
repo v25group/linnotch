@@ -1,14 +1,15 @@
-//! Clipboard history: the last things copied (text and images), kept in memory only, never on
-//! disk. Anything an app marks as private (password managers) is skipped. The UI gets the list
+//! Clipboard history: the last things copied (text and images), kept in memory only. Just the items
+//! the user pins are saved, to %APPDATA%\linnotch\clipboard-pins.json. Anything an app marks as private (password managers) is skipped. The UI gets the list
 //! as "clipboard" events and can copy an item back, or paste it straight into the last window.
 
 use base64::Engine;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::{Emitter, WebviewWindow};
 
@@ -16,6 +17,7 @@ use crate::platform;
 
 const MAX_ITEMS: usize = 40;
 const MAX_IMAGES: usize = 6; // full images are kept (as PNG) so they can be copied back
+const MAX_PINS: usize = 30; // on top of the two above
 const MAX_TEXT: usize = 200_000;
 const THUMB: usize = 320; // px, longest side of the preview
 
@@ -32,6 +34,8 @@ pub struct Clip {
     /// What kind of secret it looks like ("GitHub token"...). Shown masked and forgotten after
     /// SECRET_MS, and taken off the clipboard then too if it's still there.
     secret: Option<&'static str>,
+    /// When it was pinned (Unix ms). Pinned items stay until they're unpinned.
+    pinned: Option<i64>,
 }
 
 const SECRET_MS: i64 = 60_000;
@@ -148,16 +152,112 @@ fn remember(text: Option<String>, image: Option<(usize, usize, Vec<u8>)>) -> boo
         None => (None, None, (0, 0)),
     };
     let secret = text.as_deref().and_then(secret_kind);
-    let clip = Clip { id: NEXT_ID.fetch_add(1, Ordering::Relaxed), text, image: clip_image, width, height, at: now_ms(), secret };
+    let clip = Clip { id: NEXT_ID.fetch_add(1, Ordering::Relaxed), text, image: clip_image, width, height, at: now_ms(), secret, pinned: None };
     let mut history = HISTORY.lock().unwrap();
     history.insert(0, Entry { clip, png, hash: key });
-    // Drop the oldest images first (they're the heavy ones), then anything past the limit.
-    while history.iter().filter(|e| e.png.is_some()).count() > MAX_IMAGES {
-        let last = history.iter().rposition(|e| e.png.is_some()).unwrap();
-        history.remove(last);
-    }
-    history.truncate(MAX_ITEMS);
+    trim(&mut history);
     true
+}
+
+/// Drops the oldest images first (they're the heavy ones), then anything past the limit. Pinned
+/// items stay and don't count.
+fn trim(history: &mut Vec<Entry>) {
+    let (mut images, mut items) = (0, 0);
+    history.retain(|e| {
+        if e.clip.pinned.is_some() {
+            return true;
+        }
+        if e.png.is_some() {
+            images += 1;
+            if images > MAX_IMAGES {
+                return false;
+            }
+        }
+        items += 1;
+        items <= MAX_ITEMS
+    });
+}
+
+/// A pinned item as it's saved.
+#[derive(Serialize, Deserialize)]
+struct Pin {
+    text: Option<String>,
+    /// The whole image as PNG, in Base64.
+    png: Option<String>,
+    at: i64,
+    pinned: i64,
+}
+
+/// Set once the saved pins are read. Until then nothing is written: saving would wipe them.
+static PINS_READ: AtomicBool = AtomicBool::new(false);
+
+fn pins_file() -> PathBuf {
+    PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default()).join("linnotch").join("clipboard-pins.json")
+}
+
+fn entry_of(pin: Pin) -> Option<Entry> {
+    let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
+    let clip = Clip { id, text: None, image: None, width: 0, height: 0, at: pin.at, secret: None, pinned: Some(pin.pinned) };
+    if let Some(text) = pin.text {
+        let key = hash(text.as_str());
+        return Some(Entry { clip: Clip { text: Some(text), ..clip }, png: None, hash: key });
+    }
+    let png = base64::engine::general_purpose::STANDARD.decode(pin.png?).ok()?;
+    let (width, height, rgba) = decode_png(&png).ok()?;
+    let (tw, th, thumb) = shrink(width, height, &rgba, THUMB);
+    let image = encode_png(tw, th, &thumb).map(|p| data_url(&p));
+    Some(Entry { clip: Clip { image, width, height, ..clip }, png: Some(png), hash: hash(rgba.as_slice()) })
+}
+
+/// The saved pins. A file that can't be read is an error and is left alone; one that isn't ours any
+/// more (damaged) is put aside, so pinning works again without losing it.
+fn read_pins(file: &Path) -> Result<Vec<Entry>, String> {
+    let Some(text) = platform::read_text(file)? else { return Ok(vec![]) };
+    match serde_json::from_str::<Vec<Pin>>(&text) {
+        Ok(pins) => Ok(pins.into_iter().filter_map(entry_of).collect()),
+        Err(_) => {
+            std::fs::rename(file, file.with_extension("damaged.json")).map_err(|e| e.to_string())?;
+            Ok(vec![])
+        }
+    }
+}
+
+fn write_pins(file: &Path) -> Result<(), String> {
+    // One at a time, each with the newest list, so an older one can't be written last.
+    static WRITING: Mutex<()> = Mutex::new(());
+    let _one = WRITING.lock().unwrap();
+    let pins: Vec<Pin> = HISTORY.lock().unwrap().iter().filter_map(|e| {
+        let png = e.png.as_ref().map(|p| base64::engine::general_purpose::STANDARD.encode(p));
+        Some(Pin { text: e.clip.text.clone(), png, at: e.clip.at, pinned: e.clip.pinned? })
+    }).collect();
+    if let Some(dir) = file.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    let json = serde_json::to_vec(&pins).map_err(|e| e.to_string())?;
+    platform::write_atomic(file, &json).map_err(|e| format!("Couldn't save it: {e}"))
+}
+
+/// Pins or unpins an item and saves the pins. When that can't be saved, the item stays as it was.
+fn set_pinned(id: u64, on: bool, file: &Path) -> Result<(), String> {
+    if !PINS_READ.load(Ordering::Acquire) {
+        return Err("Your pinned items couldn't be read, so nothing was changed. Restart linnotch to try again.".into());
+    }
+    let set = |to: Option<i64>| {
+        let mut history = HISTORY.lock().unwrap();
+        let pins = history.iter().filter(|e| e.clip.pinned.is_some()).count();
+        let entry = history.iter_mut().find(|e| e.clip.id == id).ok_or("That item is no longer in the history.")?;
+        if to.is_some() && entry.clip.secret.is_some() {
+            return Err("Keys and passwords can't be pinned.".to_string());
+        }
+        if to.is_some() && entry.clip.pinned.is_none() && pins >= MAX_PINS {
+            return Err(format!("You can pin up to {MAX_PINS} items."));
+        }
+        Ok(std::mem::replace(&mut entry.clip.pinned, to))
+    };
+    let was = set(on.then(now_ms))?;
+    write_pins(file).inspect_err(|_| {
+        let _ = set(was);
+    })
 }
 
 /// Drops secrets older than SECRET_MS, and clears the clipboard if it still holds one of them.
@@ -199,6 +299,11 @@ fn read_clipboard() -> (Option<String>, Option<(usize, usize, Vec<u8>)>) {
 pub fn spawn(window: WebviewWindow) {
     std::thread::spawn(move || {
         let mut seen = platform::clipboard_sequence();
+        if let Ok(pins) = read_pins(&pins_file()) {
+            HISTORY.lock().unwrap().extend(pins);
+            PINS_READ.store(true, Ordering::Release);
+            let _ = window.emit("clipboard", list());
+        }
         loop {
             std::thread::sleep(Duration::from_millis(400));
             if forget_old_secrets() {
@@ -307,13 +412,39 @@ pub async fn clipboard_write(text: String, private: Option<bool>) -> Result<(), 
 
 #[tauri::command]
 pub fn clipboard_remove(window: WebviewWindow, id: u64) {
-    HISTORY.lock().unwrap().retain(|e| e.clip.id != id);
+    // A pinned item is unpinned first, so its saved copy never outlives it.
+    HISTORY.lock().unwrap().retain(|e| e.clip.id != id || e.clip.pinned.is_some());
     let _ = window.emit("clipboard", list());
 }
 
 #[tauri::command]
+pub async fn clipboard_pin(window: WebviewWindow, id: u64, on: bool) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let done = set_pinned(id, on, &pins_file());
+        let _ = window.emit("clipboard", list());
+        done
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Opens a copied link in the browser. By id, so the page can only open what the user copied.
+#[tauri::command]
+pub fn clipboard_open(id: u64) -> Result<(), String> {
+    let text = find(id)?.0.unwrap_or_default();
+    platform::explorer(web_link(&text).ok_or("That isn't a web link.")?)
+}
+
+fn web_link(text: &str) -> Option<&str> {
+    let t = text.trim();
+    let scheme = t.get(..8).is_some_and(|s| s.eq_ignore_ascii_case("https://")) || t.get(..7).is_some_and(|s| s.eq_ignore_ascii_case("http://"));
+    (scheme && !t.contains(|c: char| c.is_whitespace() || c.is_control() || c == '"')).then_some(t)
+}
+
+/// Clears everything but the pinned items.
+#[tauri::command]
 pub fn clipboard_clear(window: WebviewWindow) {
-    HISTORY.lock().unwrap().clear();
+    HISTORY.lock().unwrap().retain(|e| e.clip.pinned.is_some());
     let _ = window.emit("clipboard", list());
 }
 
@@ -337,8 +468,64 @@ b3Blbn...
         assert_eq!(secret_kind("https://user:pass@example.com"), None, "only database schemes");
     }
 
+    /// The history is shared, so the tests that change it take turns.
+    static TURN: Mutex<()> = Mutex::new(());
+
+    #[test]
+    fn only_web_links_are_opened() {
+        assert_eq!(web_link(" https://example.com/a,b?c=d "), Some("https://example.com/a,b?c=d"));
+        assert_eq!(web_link("HTTP://example.com"), Some("HTTP://example.com"));
+        for bad in ["file:///C:/Windows/system32/calc.exe", "C:\\Windows", "https://a b", "https://a\" /root,\"C:", "shell:startup", "é"] {
+            assert_eq!(web_link(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn pins_stay_and_survive_a_restart() {
+        let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+        HISTORY.lock().unwrap().clear();
+        let dir = std::env::temp_dir().join(format!("linnotch-pins-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let file = dir.join("pins.json");
+        remember(Some("my address".into()), None);
+        let id = list()[0].id;
+        PINS_READ.store(false, Ordering::Release);
+        assert!(set_pinned(id, true, &file).is_err() && !file.exists(), "never written before the old ones are read");
+        PINS_READ.store(true, Ordering::Release);
+        set_pinned(id, true, &file).unwrap();
+        remember(None, Some((4, 2, vec![9; 32])));
+        set_pinned(list()[0].id, true, &file).unwrap();
+        remember(Some("ghp_0123456789abcdefABCDEF0123456789abcd".into()), None);
+        assert!(set_pinned(list()[0].id, true, &file).is_err(), "secrets are never saved");
+        for i in 0..MAX_ITEMS + 5 {
+            remember(Some(format!("copy {i}")), None);
+        }
+        assert_eq!(list().len(), MAX_ITEMS + 2, "pins stay and don't count");
+
+        // A restart.
+        HISTORY.lock().unwrap().clear();
+        HISTORY.lock().unwrap().extend(read_pins(&file).unwrap());
+        let back = list();
+        assert_eq!(back.len(), 2);
+        assert!(back.iter().all(|c| c.pinned.is_some()));
+        assert!(back.iter().any(|c| (c.width, c.height) == (4, 2) && c.image.is_some()));
+        remember(None, Some((4, 2, vec![9; 32])));
+        remember(Some("my address".into()), None);
+        assert_eq!(list().len(), 2, "copying a pinned item again finds it");
+
+        let address = list()[0].id;
+        set_pinned(address, false, &file).unwrap();
+        assert_eq!(read_pins(&file).unwrap().len(), 1);
+        std::fs::write(&file, b"{oops").unwrap();
+        assert!(read_pins(&file).unwrap().is_empty());
+        assert_eq!(std::fs::read(dir.join("pins.damaged.json")).unwrap(), b"{oops", "a damaged file is kept aside");
+        HISTORY.lock().unwrap().clear();
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
     #[test]
     fn history_dedupes_caps_images_and_shrinks_previews() {
+        let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
         HISTORY.lock().unwrap().clear();
         assert!(remember(Some("hello".into()), None));
         assert!(remember(Some("world".into()), None));

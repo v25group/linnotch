@@ -7,7 +7,8 @@ import { Icon, type IconName } from "../../components/icons";
 import { useTip } from "../../components/tooltip";
 import { Kit } from "../../island/kit";
 import { load, save } from "../../lib/storage";
-import { Cover, Round, SongRow, SongsView, type Library, type LocalPlayer, type Track } from "./library";
+import { Round, Sure } from "../../components/controls";
+import { Cover, SongRow, SongsView, type Library, type LocalPlayer, type Track } from "./library";
 import { Ambient, Art, Bars, PlayButton, PlayerCard, type Player } from "./media";
 import { RadioView, StationLogo, countClick, type Radio } from "./radio";
 
@@ -282,13 +283,6 @@ function OpenPlaylist({ list, playlists, local, onPlay, onBack, listHeight }: {
   list: Playlist; playlists: Playlists; local: LocalPlayer; onPlay: (tracks: Track[], at: number | "shuffle") => void; onBack: () => void; listHeight: number;
 }) {
   const [name, setName] = useState(list.name);
-  // Deleting asks once more; the question goes away by itself.
-  const [sure, setSure] = useState(false);
-  useEffect(() => {
-    if (!sure) return;
-    const id = setTimeout(() => setSure(false), 3000);
-    return () => clearTimeout(id);
-  }, [sure]);
   const rename = (to: string) => {
     setName(to);
     if (to.trim()) playlists.rename(list.id, to.trim());
@@ -302,9 +296,7 @@ function OpenPlaylist({ list, playlists, local, onPlay, onBack, listHeight }: {
           className="h-8 min-w-0 flex-1 rounded-full bg-transparent px-2.5 text-[13px] font-semibold outline-none hover:bg-white/6 focus:bg-white/10" />
         {list.tracks.length > 0 && <Round icon="play" label="Play" onClick={() => onPlay(list.tracks, 0)} />}
         {list.tracks.length > 1 && <Round icon="shuffle" label="Shuffle" onClick={() => onPlay(list.tracks, "shuffle")} />}
-        {sure ? (
-          <button onClick={() => (playlists.remove(list.id), onBack())} className="h-8 rounded-full bg-[#ff453a]/20 px-3 text-[12px] font-medium text-[#ff8a80] hover:bg-[#ff453a]/30">Delete?</button>
-        ) : <Round icon="trash" label="Delete playlist" onClick={() => setSure(true)} />}
+        <Sure label="Delete playlist" question="Delete?" onClick={() => (playlists.remove(list.id), onBack())} />
       </div>
       {list.tracks.length ? (
         <div className="no-scrollbar -mx-1 overflow-y-auto" style={{ maxHeight: listHeight }} onWheel={(e) => e.stopPropagation()}>

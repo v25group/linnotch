@@ -2,7 +2,9 @@
 
 ## Unreleased
 
+- **Fixed:** pausing a song linnotch plays could swap it for a pink player called "linnotch", skipping could lose the cover for a second, and pausing Spotify or a browser could bring back a song linnotch had played before.
 - **One Music tab** in place of Now playing, Library and Radio, with the look of System and Timer. The cover sits inside a dial that lights up in its colours as the song goes. The buttons at the top switch between **Now playing**, **Songs**, **Playlists** and **Radio**, and a small player stays at the bottom while you browse. Your music folder and favourite stations are kept.
+- **A new Clipboard:** cards instead of a list, with a search (Enter pastes the first match) and filters for text, links, images and colours. **Pin** what you paste often: pinned items stay on top, also after a restart and "Clear". Links can be opened in the browser. Only what you pin is saved, on this PC; everything else is still kept in memory only, and keys and passwords can't be pinned.
 - **Playlists:** press + next to a song to put it in one. **Recent** songs and stations are under the player, one click to play again. Both are for music linnotch plays itself, not for Spotify's or a browser's.
 - **The island opens on the System tab** when nothing is playing, instead of the Timer. During a song it still opens on Now playing.
 - **The desktop dock (beta) is gone for now,** so linnotch can get better at being a notch first. If you had it on, your Windows taskbar comes back by itself with this update.

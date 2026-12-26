@@ -7,7 +7,7 @@ import { listen } from "@tauri-apps/api/event";
 import { motion } from "motion/react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { Icon, type IconName } from "../../components/icons";
-import { useTip } from "../../components/tooltip";
+import { Round, SearchBox } from "../../components/controls";
 import { Bars, FALLBACK, artColor, type Media } from "./media";
 import { clockText } from "../../island/system";
 import { Kit } from "../../island/kit";
@@ -375,33 +375,6 @@ export function Cover({ path, className = "size-9 rounded-[10px]" }: { path: str
 }
 
 const folderName = (dir: string | null) => dir?.split(/[\\/]/).filter(Boolean).pop() ?? "Music";
-
-/** A small round button with a tooltip, next to a search box or a song. */
-export function Round({ icon, label, onClick, className = "bg-white/8 text-white/70 hover:bg-white/14 hover:text-white size-8", size = 14 }: {
-  icon: IconName; label: string; onClick: () => void; className?: string; size?: number;
-}) {
-  return (
-    <button onClick={onClick} aria-label={label} {...useTip(label)}
-      className={`grid shrink-0 place-items-center rounded-full transition-[color,opacity,background-color] active:scale-[0.94] ${className}`}>
-      <Icon name={icon} size={size} />
-    </button>
-  );
-}
-
-export function SearchBox({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder: string }) {
-  return (
-    <label className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-full bg-white/8 px-3 text-white/45 focus-within:bg-white/12">
-      <Icon name="search" size={14} />
-      <input value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder}
-        className="min-w-0 flex-1 bg-transparent text-[12.5px] text-white outline-none placeholder:text-white/35" />
-      {value && (
-        <button onClick={() => onChange("")} aria-label="Clear search" className="grid text-white/45 hover:text-white">
-          <Icon name="close" size={13} />
-        </button>
-      )}
-    </label>
-  );
-}
 
 /** A song: click it to play; its button on the right (add, remove) shows while the cursor is on it. */
 export function SongRow({ track: t, local, onPlay, action }: {

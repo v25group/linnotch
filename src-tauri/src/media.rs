@@ -38,8 +38,29 @@ struct Media {
 
 const TICKS_PER_MS: i64 = 10_000; // WinRT TimeSpan is in 100 ns units
 
+/// The player to show and control: the one Windows considers current, unless that's linnotch.
 fn current() -> windows::core::Result<Session> {
-    Manager::RequestAsync()?.join()?.GetCurrentSession()
+    let manager = Manager::RequestAsync()?.join()?;
+    let session = manager.GetCurrentSession()?;
+    if !is_own(&session) {
+        return Ok(session);
+    }
+    let others: Vec<Session> = manager.GetSessions()?.into_iter().filter(|s| !is_own(s)).collect();
+    let playing = |s: &&Session| s.GetPlaybackInfo().and_then(|i| i.PlaybackStatus()).is_ok_and(|p| p == Status::Playing);
+    others.iter().find(playing).or(others.first()).cloned().ok_or_else(windows::core::Error::empty)
+}
+
+/// While linnotch plays a song or a station, its webview is a player to Windows too. The island
+/// knows that one first hand; taking it for another app showed a second, coverless "linnotch".
+fn is_own(session: &Session) -> bool {
+    let id = session.SourceAppUserModelId().map(|i| i.to_string_lossy()).unwrap_or_default();
+    // Only asked for a webview: other apps are built on it too, and have titles of their own.
+    own_player(&id, || session.TryGetMediaPropertiesAsync().and_then(|p| p.join()).and_then(|p| p.Title()).map(|t| t.to_string_lossy()).unwrap_or_default())
+}
+
+fn own_player(id: &str, title: impl FnOnce() -> String) -> bool {
+    // Without a title of its own, a page is listed under its document's (index.html).
+    id.to_ascii_lowercase().contains("msedgewebview2") && matches!(title().trim(), "" | "linnotch")
 }
 
 fn read(session: &Session) -> windows::core::Result<Media> {
@@ -99,13 +120,32 @@ fn app_name(id: &str) -> String {
     }
 }
 
+/// How many looks in a row (half a second apart) must find nothing before the player counts as gone.
+const GONE_AFTER: u32 = 3;
+/// How many times the cover is looked for after a track change, and from which of them on "no cover" is believed.
+const LOOKS: u32 = 5;
+const BELIEVE_FROM: u32 = 3;
+
+/// Whether to show what this look at the cover found. Players drop their cover for a moment when
+/// they pause or change song; clearing it right away flashed the fallback colour.
+fn show_cover(found: bool, showing: bool, playing_something: bool, look: u32) -> bool {
+    found || !showing || !playing_something || look >= BELIEVE_FROM
+}
+
 pub fn spawn(window: WebviewWindow) {
     thread::spawn(move || {
         let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
         let (mut last, mut last_track, mut rechecks) = (None::<Option<Media>>, String::new(), 0u32);
+        let mut missing = 0;
         for tick in 0u64.. {
             let session = current().ok();
             let media = session.as_ref().and_then(|s| read(s).ok()).filter(|m| !m.title.is_empty());
+            // The same goes for the whole song: a player that's gone for a moment isn't closed.
+            missing = if media.is_none() { missing + 1 } else { 0 };
+            if missing > 0 && missing < GONE_AFTER && matches!(last, Some(Some(_))) {
+                thread::sleep(Duration::from_millis(500));
+                continue;
+            }
             let resend = tick % 10 == 0;
             if resend || last.as_ref() != Some(&media) {
                 let _ = window.emit("media", &media);
@@ -116,13 +156,13 @@ pub fn spawn(window: WebviewWindow) {
             let track = media.as_ref().map(|m| format!("{}\u{1}{}\u{1}{}", m.app, m.title, m.artist)).unwrap_or_default();
             if track != last_track {
                 last_track = track;
-                rechecks = 5;
+                rechecks = LOOKS;
             }
             if rechecks > 0 && tick % 2 == 0 {
                 rechecks -= 1;
                 let now = session.as_ref().filter(|_| media.is_some()).and_then(|s| art(s).ok().flatten());
                 let mut current = ART.lock().unwrap();
-                if *current != now {
+                if *current != now && show_cover(now.is_some(), current.is_some(), media.is_some(), LOOKS - rechecks) {
                     *current = now;
                     let _ = window.emit("media-art", &*current);
                 }
@@ -182,6 +222,22 @@ pub async fn media_seek(position: i64) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn linnotch_is_not_another_player() {
+        assert!(own_player("MSEdgeWebView2.exe", || "linnotch".into()));
+        assert!(own_player("msedgewebview2", String::new), "its details aren't there yet");
+        assert!(!own_player("msedgewebview2.exe", || "A song in another app".into()));
+        assert!(!own_player("Spotify.exe", || "linnotch".into()));
+    }
+
+    #[test]
+    fn a_cover_that_drops_out_for_a_moment_stays() {
+        assert!(!show_cover(false, true, true, 1), "just after a pause or a skip");
+        assert!(show_cover(true, true, true, 1), "a new cover shows right away");
+        assert!(show_cover(false, true, true, BELIEVE_FROM), "this song really has none");
+        assert!(show_cover(false, true, false, 1), "the player was closed");
+    }
 
     #[test]
     fn friendly_app_names() {

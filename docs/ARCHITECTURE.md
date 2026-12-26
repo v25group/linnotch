@@ -11,7 +11,7 @@ linnotch/
 │   ├── App.tsx               The island itself: views, dock, drag and drop, file conversion
 │   ├── index.css             Tailwind and the few keyframe animations
 │   ├── assets/               The linnotch icon used inside the UI
-│   ├── components/           Shared pieces: icons (Hugeicons), tooltips, the dial
+│   ├── components/           Shared pieces: icons (Hugeicons), tooltips, the dial, small controls
 │   ├── lib/                  Small helpers: storage (localStorage that never throws)
 │   ├── island/               The resting notch, its pop-ups (battery, volume, notifications…), hiding it and its menu
 │   └── features/             One folder per tab or feature

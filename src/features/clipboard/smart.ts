@@ -10,6 +10,24 @@ export type Smart = {
   copy: { label: string; text: string }[];
 };
 
+/** Which of the Clipboard's filters a text belongs to. */
+export function kindOf(text: string): "text" | "link" | "colour" {
+  const t = text.trim();
+  if (/^(#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})|(rgb|hsl)a?\([\d\s.,%/+-]+(deg)?[\d\s.,%/+-]*\))$/i.test(t)) return "colour";
+  return /^https?:\/\/[^\s"]+$/i.test(t) ? "link" : "text";
+}
+
+/** "https://www.github.com/v25group?tab=1" -> ["github.com", "/v25group?tab=1"]. */
+export function linkParts(text: string): [string, string] {
+  try {
+    const u = new URL(text.trim());
+    const rest = u.pathname + u.search + u.hash;
+    return [u.host.replace(/^www\./, ""), rest === "/" ? "" : rest];
+  } catch {
+    return [text.trim(), ""];
+  }
+}
+
 function b64decode(s: string) {
   const std = s.replace(/-/g, "+").replace(/_/g, "/");
   const bin = atob(std + "=".repeat((4 - (std.length % 4)) % 4));

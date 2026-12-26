@@ -19,7 +19,7 @@ Made by [V25Group](https://www.v25group.com/) (Venticinque Aeyon Groupe).
 | **System** | How busy your PC is: processor, memory, graphics, storage and battery on a dial, the apps using it most, network speed, and how long it has been on. Only measured while the tab is open. |
 | **Music** | **Now playing**: controls for Spotify, browsers and any app using Windows media controls, with cover art, seek bar, shuffle and repeat, and what linnotch played last. **Songs**: plays a music folder of your choice. **Playlists** of those songs. **Radio**: over 50,000 live stations from Radio Browser, with what's on air, favourites, and India / Tamil / genre filters. |
 | **Timer** | A dial with everything next to it. **Pomodoro**: focus, break and long break, four sessions, a to-do to work on, and the sessions you finished today. **Timer** of any length with a label, **Focus** (pick the apps you work in; any other app is minimised and pop-ups are quiet until the time is up), **Stopwatch** with laps, **Alarms**. |
-| **Clipboard** | Your last copies; click one to paste it where you were. Passwords are never kept, and API keys are hidden and forgotten after a minute. |
+| **Clipboard** | Your last copies as cards; click one to paste it where you were. Search them, filter by text, links, images or colours, and pin what you paste often. Passwords are never kept, and API keys are hidden and forgotten after a minute. |
 | **Quick note** | Plain-text notes that save as you type. Ctrl+S saves now, Ctrl+N starts a new note. The same files open in Notepad. |
 | **Notifications** | History of your notifications, and Do Not Disturb. Hover one to reply in its app or dismiss it. |
 | **Screenshots** | Recent screenshots: drag them into any app, copy, or open. |
@@ -83,7 +83,7 @@ linnotch runs on your PC and has no account, analytics or tracking. It only goes
 - **Radio:** the station list and streams, from Radio Browser and the stations themselves.
 - **GitHub:** updates, FFmpeg if you choose to download it for converting files, and the GitHub pane if you use it, through your own GitHub CLI.
 
-Notifications, clipboard history, screenshots, notes and media info never leave your PC. Clipboard history lives only in memory.
+Notifications, clipboard history, screenshots, notes and media info never leave your PC. Clipboard history lives only in memory; just the items you pin are saved, in `%APPDATA%\linnotch`, and the uninstaller removes them.
 
 ## Feedback
 

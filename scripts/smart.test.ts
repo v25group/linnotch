@@ -1,8 +1,14 @@
 // Self-check for src/features/clipboard/smart.ts. Run: node scripts/smart.test.ts
 import assert from "node:assert/strict";
-import { smart } from "../src/features/clipboard/smart.ts";
+import { kindOf, linkParts, smart } from "../src/features/clipboard/smart.ts";
 
 const now = Date.UTC(2026, 9, 24, 12);
+
+for (const c of ["#fff", "#4FD18B", " rgb(1, 2, 3) ", "rgba(1 2 3 / 50%)", "hsl(210deg 50% 40%)"]) assert.equal(kindOf(c), "colour", c);
+for (const l of ["https://a.b/c?d=e", "HTTP://localhost:3000"]) assert.equal(kindOf(l), "link", l);
+for (const t of ["#12345", "#hello", "rgb(url(x))", "see https://a.b", "file:///c:/x", "hello"]) assert.equal(kindOf(t), "text", t);
+assert.deepEqual(linkParts("https://www.github.com/v25group?tab=1"), ["github.com", "/v25group?tab=1"]);
+assert.deepEqual(linkParts("https://example.com/"), ["example.com", ""]);
 const b64url = (o: object) => Buffer.from(JSON.stringify(o)).toString("base64url");
 
 const jwt = `${b64url({ alg: "HS256", typ: "JWT" })}.${b64url({ sub: "ana", exp: now / 1000 + 7200 })}.sig`;
