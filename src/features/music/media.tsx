@@ -21,8 +21,8 @@ export type Media = {
 
 export const FALLBACK = "#ff6b9a";
 
-/** A bright version of the album art's most colourful tone, readable on black. */
-export function artColor(src: string): Promise<string> {
+/** A bright version of the album art's most colourful tone, readable on black; `none` when it's all grey. */
+export function artColor(src: string, none = FALLBACK): Promise<string> {
   return new Promise((resolve) => {
     const img = new Image();
     // Station logos come from other sites; without CORS the canvas can't be read, so fall back.
@@ -36,7 +36,7 @@ export function artColor(src: string): Promise<string> {
       try {
         px = ctx.getImageData(0, 0, 24, 24).data;
       } catch {
-        return resolve(FALLBACK);
+        return resolve(none);
       }
       // Weight each pixel by its saturation so grey backgrounds don't win.
       let [r, g, b, total] = [0, 0, 0, 0];
@@ -45,13 +45,13 @@ export function artColor(src: string): Promise<string> {
         const w = max === 0 ? 0 : (max - Math.min(px[i], px[i + 1], px[i + 2])) / max + 0.02;
         r += px[i] * w; g += px[i + 1] * w; b += px[i + 2] * w; total += w;
       }
-      if (!total) return resolve(FALLBACK);
+      if (!total) return resolve(none);
       [r, g, b] = [r / total, g / total, b / total];
       const lift = 200 / Math.max(r, g, b, 1); // scale so the brightest channel lands around 200+
       const ch = (v: number) => Math.round(Math.min(255, v * Math.max(lift, 1) + 30));
       resolve(`rgb(${ch(r)} ${ch(g)} ${ch(b)})`);
     };
-    img.onerror = () => resolve(FALLBACK);
+    img.onerror = () => resolve(none);
     img.src = src;
   });
 }

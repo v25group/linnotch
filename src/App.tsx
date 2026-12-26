@@ -12,18 +12,19 @@ import { BEND, Bend, EDGE, IslandMenu, menuBox, useTucked, type MenuAt, type Men
 import { useRadio } from "./features/music/radio";
 import { MusicView, usePlaylists, useRecents, type MusicSection } from "./features/music/view";
 import { CONVERT, ConvertView, ISLAND_NOTES, ISLAND_PLAYER, OpenWithView, appAt, looksLikeFile, useOpenWith, withIslandPlayer } from "./features/files/openwith";
-import { COLOR, Collapsed, FlashView, NoteCard, chime, flashColor, useSystem, type Flash } from "./island/system";
+import { COLOR, Collapsed, FlashView, chime, flashColor, useSystem, type Flash } from "./island/system";
 import { FocusFlash, useTools, type Ding } from "./features/timer/timer";
 import { TimerView } from "./features/timer/view";
 import { SystemView } from "./features/system/system";
 import { ClipboardView, useClipboard } from "./features/clipboard/clipboard";
 import { DownloadCard, DownloadFlash, useDownloads, type Download } from "./features/downloads/downloads";
 import { forget } from "./lib/storage";
+import { sameChat } from "./features/notifications/store";
 import { useDnd } from "./features/notifications/dnd";
 import { DOCK, useDockTabs, type DockTabs, type HoverTab } from "./features/settings/tabs";
 import { PinDropView, PinsView, usePins } from "./features/pins/pins";
 import { SkinContext, useSkin } from "./island/kit";
-import { NotificationsView } from "./features/notifications/notifications";
+import { NoteCard, NoteFlash, NotificationsView, useNoteColor } from "./features/notifications/notifications";
 import { DevCard, DevChip, DevFlashView, DevView, useDev, useDevEnabled, useGitHub, useMeters } from "./features/developer/dev";
 import { NotesView } from "./features/notes/notes";
 import { ShelfView, ShotCard, ShotFlash, draggingOut, useShelf, type Shot } from "./features/screenshots/shelf";
@@ -329,7 +330,8 @@ export default function App() {
   // Drag positions arrive in physical pixels; the page works in CSS pixels.
   const dragAt = dragging && dragPoint ? { x: dragPoint.x / devicePixelRatio, y: dragPoint.y / devicePixelRatio } : null;
   const [stage, setStage] = useState<Stage>({ kind: "idle" });
-  const { battery, privacy, event, flash: rawFlash, show, notes, unread, removeNote, clearNotes, markRead } = useSystem();
+  const { battery, privacy, event, flash: rawFlash, show, endFlash, notes } = useSystem();
+  const { unread, markRead } = notes;
   // Do Not Disturb hides notification pop-ups; they still collect in the Notifications tab.
   const { dnd, toggle: toggleDnd } = useDnd();
   useDownloads(useCallback((d: Download) => show({ kind: "download", ...d }), [show]));
@@ -413,8 +415,14 @@ export default function App() {
     if (!over) setMenu(null);
     // Going to a pop-up opens the island without a click.
     if (over && flash) setOpened(true);
-    if (!over) setHeld(null);
-    else if (flash?.kind === "notification" || flash?.kind === "screenshot" || flash?.kind === "download" || flash?.kind === "dev") setHeld(flash);
+    if (!over) {
+      // More from the chat you were just reading doesn't pop up again.
+      if (held?.kind === "notification" && flash?.kind === "notification" && sameChat(held.note, flash.note)) endFlash();
+      setHeld(null);
+    } else if (flash?.kind === "notification") {
+      setHeld(flash);
+      endFlash();
+    } else if (flash?.kind === "screenshot" || flash?.kind === "download" || flash?.kind === "dev") setHeld(flash);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [over]);
   useEffect(() => {
@@ -577,7 +585,9 @@ export default function App() {
       : view === "tucked" ? { width: 120, height: COLLAPSED.height }
       : { width: WIDTH[view], height: contentHeight || COLLAPSED.height };
   const kind = "info" in stage && stage.info?.kind ? stage.info.kind : "none";
-  const accent =
+  const noteColor = useNoteColor(view === "held" && held?.kind === "notification" ? held.note : flash?.kind === "notification" ? flash.note : null);
+  const noteUp = (view === "held" && held?.kind === "notification") || (view === "flash" && flash?.kind === "notification");
+  const accent = noteUp ? noteColor :
     view === "flash" && flash ? (flash.kind === "track" ? player.color : flashColor(flash)) : view === "hint" && player.media ? player.color : ACCENT[kind];
   // The format list opens as a separate card under the notch.
   const tray = stage.kind === "ready" && stage.info.presets.length > 0 ? stage : null;
@@ -648,8 +658,8 @@ export default function App() {
         {/* Soft glow in the colour of what's shown. It rises from the bottom so the top edge stays
             pure black and joins the ears seamlessly. */}
         <motion.div className="pointer-events-none absolute inset-0"
-          animate={{ opacity: view === "flash" ? 1 : view === "hint" ? (tab === "music" && player.media ? 1 : 0) : view === "collapsed" || view === "tucked" || kind === "none" ? 0 : 1 }}
-          style={{ background: `radial-gradient(90% 80% at 0% 100%, ${accent}2e, transparent 70%)` }} />
+          animate={{ opacity: view === "flash" || noteUp ? 1 : view === "hint" ? (tab === "music" && player.media ? 1 : 0) : view === "collapsed" || view === "tucked" || kind === "none" ? 0 : 1 }}
+          style={{ background: `radial-gradient(90% 80% at 0% 100%, color-mix(in srgb, ${accent} 18%, transparent), transparent 70%)` }} />
 
         <AnimatePresence initial={false}>
           <motion.div
@@ -670,15 +680,7 @@ export default function App() {
             )}
 
             {view === "held" && held?.kind === "notification" && (
-              <NoteCard note={held.note}
-                onOpen={() => {
-                  invoke("open_app", { aumid: held.note.aumid }).catch(() => {});
-                  setHeld(null);
-                }}
-                onDismiss={() => {
-                  removeNote(held.note.id);
-                  setHeld(null);
-                }} />
+              <NoteCard note={held.note} notes={notes} onDone={() => setHeld(null)} />
             )}
             {view === "held" && held?.kind === "screenshot" && <ShotCard shot={held} />}
             {view === "held" && held?.kind === "download" && <DownloadCard download={held} onDone={() => setHeld(null)} />}
@@ -694,7 +696,7 @@ export default function App() {
             )}
 
             {view === "flash" && flash && (
-              flash.kind === "track" ? <TrackFlash player={player} /> : flash.kind === "screenshot" ? <ShotFlash shot={flash} /> : flash.kind === "download" ? <DownloadFlash download={flash} /> : flash.kind === "update" ? <UpdateFlash version={flash.version} /> : flash.kind === "focus" ? <FocusFlash app={flash.app} /> : flash.kind === "dev" ? <DevFlashView flash={flash.dev} /> : <FlashView flash={flash} />
+              flash.kind === "track" ? <TrackFlash player={player} /> : flash.kind === "notification" ? <NoteFlash note={flash.note} more={flash.more} /> : flash.kind === "screenshot" ? <ShotFlash shot={flash} /> : flash.kind === "download" ? <DownloadFlash download={flash} /> : flash.kind === "update" ? <UpdateFlash version={flash.version} /> : flash.kind === "focus" ? <FocusFlash app={flash.app} /> : flash.kind === "dev" ? <DevFlashView flash={flash.dev} /> : <FlashView flash={flash} />
             )}
 
             {view === "hint" && !dragging && (
@@ -706,7 +708,7 @@ export default function App() {
                     {tab === "timer" && <TimerView tools={tools} bars={playing ? <Bars playing color={player.color} /> : undefined} />}
                     {tab === "system" && <SystemView />}
                     {tab === "clipboard" && <ClipboardView clips={clips} />}
-                    {tab === "notifications" && <NotificationsView notes={notes} onRemove={removeNote} onClear={clearNotes} dnd={dnd} onDnd={toggleDnd} />}
+                    {tab === "notifications" && <NotificationsView store={notes} dnd={dnd} onDnd={toggleDnd} />}
                     {tab === "shelf" && <ShelfView shots={shots} />}
                     {tab === "pins" && <PinsView pins={pins} />}
                     {tab === "notes" && <NotesView open={noteToOpen} onOpened={() => setNoteToOpen(null)} />}

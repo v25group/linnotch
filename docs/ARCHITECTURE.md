@@ -20,7 +20,7 @@ linnotch/
 │       ├── timer/            Timer, Pomodoro, stopwatch, alarms (+ the text parsers)
 │       ├── clipboard/        Clipboard history (+ the smart JSON/JWT/… detector)
 │       ├── notes/            Notes
-│       ├── notifications/    Notification history
+│       ├── notifications/    Notification pop-up and tab, their history, muted apps, one-time codes
 │       ├── screenshots/      Screenshot shelf
 │       ├── downloads/        "Download finished" pop-up
 │       ├── files/            Drag a file in: Open with / Convert

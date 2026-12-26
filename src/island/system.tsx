@@ -2,12 +2,13 @@
 // Bluetooth devices, the next calendar event, notifications, and the timer/stopwatch.
 // Rust (src-tauri/src/system.rs, platform.rs) sends the readings as events.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { AnimatePresence, motion } from "motion/react";
 import { Icon, type IconName } from "../components/icons";
 import type { DevFlash } from "../features/developer/dev";
 import { ToolChip, type Tools } from "../features/timer/timer";
+import { appOf, useNotes, type Note, type StoredNote } from "../features/notifications/store";
+import { isMuted } from "../features/notifications/mute";
 import { Kit, type Mood } from "./kit";
 
 export type Battery = { percent: number; plugged: boolean };
@@ -15,8 +16,6 @@ type Volume = { percent: number; muted: boolean };
 type Privacy = { mic: string[]; camera: string[] };
 type Device = { name: string; battery: number | null };
 type CalEvent = { title: string; start: number; location: string };
-/** A notification from another app (src-tauri/src/system.rs). */
-export type Note = { id: number; app: string; aumid: string; icon: string | null; title: string; body: string };
 
 /** A short-lived view that opens the notch for a moment, e.g. after the volume changes. */
 export type Flash =
@@ -25,7 +24,7 @@ export type Flash =
   | { kind: "brightness"; percent: number }
   | { kind: "bluetooth"; device: Device; connected: boolean }
   | { kind: "privacy"; what: "mic" | "camera"; app: string }
-  | { kind: "notification"; note: Note }
+  | { kind: "notification"; note: StoredNote; more: number } // drawn by src/features/notifications/notifications.tsx
   | { kind: "event"; event: CalEvent }
   | { kind: "timer"; title: string; subtitle: string; alarm?: boolean } // a timer, Pomodoro phase or alarm ended (src/features/timer/timer.tsx)
   | { kind: "focus"; app: string } // a focus session minimised an app; drawn by src/features/timer/timer.tsx
@@ -39,6 +38,12 @@ export type Flash =
 const FLASH_MS: Record<Flash["kind"], number> = {
   power: 2600, volume: 1500, brightness: 1500, bluetooth: 3000, privacy: 3000, notification: 5000, event: 6000, timer: 8000, focus: 3000, track: 3000, opened: 2200, screenshot: 5000, download: 5000, dev: 6000, update: 6000,
 };
+
+/** Long enough to read: a longer message stays longer, a one-time code longest. */
+const flashMs = (f: Flash) => (f.kind !== "notification" ? FLASH_MS[f.kind]
+  : f.note.code ? 10_000 : Math.min(FLASH_MS.notification + Math.max(0, f.note.body.length - 40) * 40, 9000));
+/** Quick ones that only borrow the notch from a notification: it comes back after them. */
+const BRIEF: Flash["kind"][] = ["volume", "brightness", "track", "power"];
 
 export const COLOR = {
   charge: "#4fd18b", low: "#ff6b6b", mic: "#ff9f0a", camera: "#30d158", tool: "#ffb340",
@@ -71,8 +76,6 @@ export function ago(at: number, now = Date.now()) {
   return h < 48 ? "yesterday" : new Date(at).toLocaleDateString([], { day: "numeric", month: "short" });
 }
 
-const NOTE_HISTORY = 60;
-
 /** Date.now(), refreshed every `ms` while `ms` isn't null. */
 export function useNow(ms: number | null) {
   const [now, setNow] = useState(Date.now);
@@ -90,19 +93,45 @@ export function useSystem() {
   const [privacy, setPrivacy] = useState<Privacy>({ mic: [], camera: [] });
   const [event, setEvent] = useState<CalEvent | null>(null);
   const [flash, setFlash] = useState<Flash | null>(null);
-  // Every notification this session (newest first), for the notifications tab. Not saved to disk.
-  const [notes, setNotes] = useState<(Note & { at: number })[]>([]);
-  const [unread, setUnread] = useState(0);
+  const notes = useNotes();
   const timeout = useRef<number | undefined>(undefined);
+  // What's up now and until when, and the notification it interrupted.
+  const popup = useRef<{ now: { f: Flash; ends: number } | null; waiting: { f: Flash; left: number } | null }>({ now: null, waiting: null });
   const show = useCallback((f: Flash) => {
     clearTimeout(timeout.current);
-    setFlash(f);
-    timeout.current = setTimeout(() => setFlash(null), FLASH_MS[f.kind]);
+    const { now, waiting } = popup.current;
+    if (BRIEF.includes(f.kind)) {
+      if (now?.f.kind === "notification") popup.current.waiting = { f: now.f, left: now.ends - Date.now() };
+    } else if (waiting) popup.current.waiting = null;
+    const up = (f: Flash, ms: number) => {
+      popup.current.now = { f, ends: Date.now() + ms };
+      setFlash(f);
+      timeout.current = setTimeout(() => {
+        const back = popup.current.waiting;
+        popup.current = { now: null, waiting: null };
+        if (back && back.left > 0) up(back.f, Math.max(back.left, 2000));
+        else setFlash(null);
+      }, ms);
+    };
+    up(f, flashMs(f));
   }, []);
+  /** Takes a pop-up away: it has been read, so it doesn't come back or count any more. */
+  const endFlash = useCallback(() => {
+    clearTimeout(timeout.current);
+    popup.current = { now: null, waiting: null };
+    setFlash(null);
+  }, []);
+  /** Pops up a notification. If another is still up (or waiting), that one is counted. */
+  const notify = useCallback((note: StoredNote) => {
+    const { now, waiting } = popup.current;
+    const before = now?.f.kind === "notification" ? now.f : waiting?.f;
+    show({ kind: "notification", note, more: before?.kind === "notification" ? before.more + 1 : 0 });
+  }, [show]);
 
   // The previous reading of each kind. The first reading is only a baseline and never flashes.
   const last = useRef<{ battery?: Battery; volume?: Volume; brightness?: number; privacy?: Privacy; devices?: Device[] }>({});
 
+  const { add: addNote } = notes;
   useEffect(() => {
     const on = <T,>(name: string, f: (value: T) => void) => listen<T>(name, (e) => f(e.payload));
     const unlisten = [
@@ -144,13 +173,12 @@ export function useSystem() {
       }),
       on<CalEvent | null>("event", setEvent),
       on<Note>("notification", (note) => {
-        show({ kind: "notification", note });
-        setNotes((list) => [{ ...note, at: Date.now() }, ...list].slice(0, NOTE_HISTORY));
-        setUnread((n) => n + 1);
+        const stored = addNote(note);
+        if (!isMuted(appOf(note))) notify(stored);
       }),
     ];
     return () => unlisten.forEach((p) => p.then((off) => off()));
-  }, [show]);
+  }, [show, notify, addNote]);
 
   // A heads-up once per event, 5 minutes before it starts.
   const now = useNow(event ? 15_000 : null);
@@ -165,19 +193,7 @@ export function useSystem() {
     }
   }, [event, now, show]);
 
-  const removeNote = useCallback((id: number) => {
-    setNotes((list) => list.filter((n) => n.id !== id));
-    invoke("dismiss_notification", { id }).catch(() => {});
-  }, []);
-  const clearNotes = useCallback(() => {
-    setNotes((list) => {
-      list.forEach((n) => invoke("dismiss_notification", { id: n.id }).catch(() => {}));
-      return [];
-    });
-  }, []);
-  const markRead = useCallback(() => setUnread(0), []);
-
-  return { battery, privacy, event, flash, show, notes, unread, removeNote, clearNotes, markRead };
+  return { battery, privacy, event, flash, show, endFlash, notes };
 }
 
 let audio: AudioContext | null = null;
@@ -421,8 +437,6 @@ export function FlashView({ flash }: { flash: Flash }) {
       );
     case "privacy":
       return <FlashRow icon={flash.what} color={color} title={flash.app} subtitle={`is using your ${flash.what === "mic" ? "microphone" : "camera"}`} />;
-    case "notification":
-      return <NoteFlash note={flash.note} />;
     case "event":
       return (
         <FlashRow icon="calendar" color={color} title={flash.event.title}
@@ -430,6 +444,7 @@ export function FlashView({ flash }: { flash: Flash }) {
       );
     case "timer":
       return <FlashRow icon={flash.alarm ? "bell" : "timer"} color={color} pulse title={flash.title} subtitle={flash.subtitle} />;
+    case "notification":
     case "track":
     case "screenshot":
     case "download":
@@ -441,57 +456,4 @@ export function FlashView({ flash }: { flash: Flash }) {
         ? <FlashRow icon="alert" color={COLOR.low} title={`Couldn't open in ${flash.app}`} subtitle={flash.error} />
         : <FlashRow icon="check" color={COLOR.charge} title={`Opened in ${flash.app}`} />;
   }
-}
-
-/** `tip` shows the island tooltip; give it to buttons whose icon alone doesn't say what they do. */
-export function AppLogo({ note, size }: { note: Note; size: number }) {
-  return note.icon ? (
-    <motion.img src={note.icon} alt="" className="shrink-0 object-contain" style={{ width: size, height: size }}
-      initial={{ scale: 0.4, opacity: 0 }} animate={{ scale: [0.4, 1.12, 1], opacity: 1 }} transition={{ duration: 0.45 }} />
-  ) : (
-    <span className="grid shrink-0 place-items-center text-white/80" style={{ width: size, height: size }}><Icon name="bell" size={size * 0.65} /></span>
-  );
-}
-
-/** The pop-up for a new notification: the app's own logo, who it's from, and the message. */
-function NoteFlash({ note }: { note: Note }) {
-  return (
-    <div className="flex h-15 items-center gap-3 px-3.5">
-      <AppLogo note={note} size={36} />
-      <div className="min-w-0 flex-1">
-        <div className="flex items-baseline gap-2">
-          <span className="truncate text-[14px] font-semibold">{note.title || note.app}</span>
-          {note.title && <span className="shrink-0 text-[11px] text-white/40">{note.app}</span>}
-        </div>
-        {note.body && <div className="truncate text-[12.5px] text-white/70">{note.body.replace(/\n+/g, " · ")}</div>}
-      </div>
-    </div>
-  );
-}
-
-/** Hovering a notification pop-up keeps it open, with the whole message and what to do next.
-    Windows doesn't let other apps answer a notification, so "Reply" opens the app at it. */
-export function NoteCard({ note, onOpen, onDismiss }: { note: Note; onOpen: () => void; onDismiss: () => void }) {
-  return (
-    <div className="flex flex-col gap-3 p-3.5">
-      <div className="flex items-start gap-3">
-        <AppLogo note={note} size={40} />
-        <div className="min-w-0 flex-1">
-          <div className="text-[11px] text-white/40">{note.app}</div>
-          <div className="truncate text-[14.5px] font-semibold">{note.title || note.app}</div>
-          {note.body && <div className="mt-0.5 line-clamp-4 text-[13px] whitespace-pre-line text-white/80">{note.body}</div>}
-        </div>
-      </div>
-      <div className="flex gap-2">
-        <button onClick={onOpen}
-          className="flex h-8 flex-1 items-center justify-center rounded-full bg-white text-[12.5px] font-semibold text-black transition-[filter] hover:brightness-90 active:scale-[0.98]">
-          Reply in {note.app || "app"}
-        </button>
-        <button onClick={onDismiss}
-          className="flex h-8 items-center rounded-full bg-white/10 px-4 text-[12.5px] font-medium transition-colors hover:bg-white/18">
-          Dismiss
-        </button>
-      </div>
-    </div>
-  );
 }

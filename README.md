@@ -21,7 +21,7 @@ Made by [V25Group](https://www.v25group.com/) (Venticinque Aeyon Groupe).
 | **Timer** | A dial with everything next to it. **Pomodoro**: focus, break and long break, four sessions, a to-do to work on, and the sessions you finished today. **Timer** of any length with a label, **Focus** (pick the apps you work in; any other app is minimised and pop-ups are quiet until the time is up), **Stopwatch** with laps, **Alarms**. |
 | **Clipboard** | Your last copies as cards; click one to paste it where you were. Search them, filter by text, links, images or colours, and pin what you paste often. Passwords are never kept, and API keys are hidden and forgotten after a minute. |
 | **Quick note** | Plain-text notes that save as you type. Ctrl+S saves now, Ctrl+N starts a new note. The same files open in Notepad. |
-| **Notifications** | History of your notifications, and Do Not Disturb. Hover one to reply in its app or dismiss it. |
+| **Notifications** | Your notifications of the last 3 days by app, with a search, Do Not Disturb, and muting an app for a while or for good. One-time codes (OTP) can be copied in one click. Move onto a pop-up to see the last messages of that chat, open its app, mute or dismiss it. |
 | **Screenshots** | Recent screenshots: drag them into any app, copy, or open. |
 | **Bookshelf** | Apps, folders and files you pin, opened in one click. Hidden at first: add it in Settings → Tabs. |
 | **Developer** | See below. Off on a new install: turn it on in Settings → Tabs. |
@@ -83,7 +83,7 @@ linnotch runs on your PC and has no account, analytics or tracking. It only goes
 - **Radio:** the station list and streams, from Radio Browser and the stations themselves.
 - **GitHub:** updates, FFmpeg if you choose to download it for converting files, and the GitHub pane if you use it, through your own GitHub CLI.
 
-Notifications, clipboard history, screenshots, notes and media info never leave your PC. Clipboard history lives only in memory; just the items you pin are saved, in `%APPDATA%\linnotch`, and the uninstaller removes them.
+Notifications, clipboard history, screenshots, notes and media info never leave your PC. Clipboard history lives only in memory; just the items you pin are saved, in `%APPDATA%\linnotch`, and the uninstaller removes them. The last 3 days of notifications are saved on this PC too, except messages with a one-time code, until you clear them or uninstall.
 
 ## Feedback
 
