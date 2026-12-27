@@ -29,6 +29,7 @@ export type Flash =
   | { kind: "event"; event: CalEvent }
   | { kind: "timer"; title: string; subtitle: string; alarm?: boolean } // a timer, Pomodoro phase or alarm ended (src/features/timer/timer.tsx)
   | { kind: "focus"; app: string } // a focus session minimised an app; drawn by src/features/timer/timer.tsx
+  | { kind: "mode"; name: string; icon: IconName; color: string; on: boolean } // src/features/controls/modes.tsx
   | { kind: "track" } // drawn by src/features/music/media.tsx
   | { kind: "opened"; app: string; error?: string }
   | { kind: "screenshot"; path: string; at: number } // drawn by src/features/screenshots/shelf.tsx
@@ -37,14 +38,14 @@ export type Flash =
   | { kind: "update"; version: string }; // drawn by src/features/settings/settings.tsx
 
 const FLASH_MS: Record<Flash["kind"], number> = {
-  power: 2600, volume: 1500, brightness: 1500, bluetooth: 3000, privacy: 3000, mic: 1800, notification: 5000, event: 6000, timer: 8000, focus: 3000, track: 3000, opened: 2200, screenshot: 5000, download: 5000, dev: 6000, update: 6000,
+  power: 2600, volume: 1500, brightness: 1500, bluetooth: 3000, privacy: 3000, mic: 1800, mode: 2200, notification: 5000, event: 6000, timer: 8000, focus: 3000, track: 3000, opened: 2200, screenshot: 5000, download: 5000, dev: 6000, update: 6000,
 };
 
 /** Long enough to read: a longer message stays longer, a one-time code longest. */
 const flashMs = (f: Flash) => (f.kind !== "notification" ? FLASH_MS[f.kind]
   : f.note.code ? 10_000 : Math.min(FLASH_MS.notification + Math.max(0, f.note.body.length - 40) * 40, 9000));
 /** Quick ones that only borrow the notch from a notification: it comes back after them. */
-const BRIEF: Flash["kind"][] = ["volume", "brightness", "track", "power", "mic"];
+const BRIEF: Flash["kind"][] = ["volume", "brightness", "track", "power", "mic", "mode"];
 
 export const COLOR = {
   charge: "#4fd18b", low: "#ff6b6b", mic: "#ff9f0a", camera: "#30d158", tool: "#ffb340",
@@ -61,6 +62,7 @@ export function flashColor(f: Flash) {
     case "privacy": return COLOR[f.what];
     case "mic": return f.muted || f.error ? COLOR.low : COLOR.charge;
     case "event": return COLOR.event;
+    case "mode": return f.on ? `color-mix(in srgb, ${f.color} 70%, white)` : "#a1a1aa";
     case "timer": case "focus": return COLOR.tool;
     case "dev": return f.dev.color;
     case "update": return COLOR.charge;
@@ -130,6 +132,10 @@ export function useSystem() {
     show({ kind: "notification", note, more: before?.kind === "notification" ? before.more + 1 : 0 });
   }, [show]);
 
+  // Until when volume and brightness don't pop up: a mode is changing them.
+  const quiet = useRef(0);
+  const hush = useCallback(() => void (quiet.current = Date.now() + 3000), []);
+
   // The previous reading of each kind. The first reading is only a baseline and never flashes.
   const last = useRef<{ battery?: Battery; volume?: Volume; brightness?: number; privacy?: Privacy; devices?: Device[] }>({});
 
@@ -149,12 +155,12 @@ export function useSystem() {
       on<Volume>("volume", (v) => {
         const prev = last.current.volume;
         last.current.volume = v;
-        if (prev && (prev.percent !== v.percent || prev.muted !== v.muted)) show({ kind: "volume", volume: v });
+        if (prev && (prev.percent !== v.percent || prev.muted !== v.muted) && Date.now() > quiet.current) show({ kind: "volume", volume: v });
       }),
       on<number>("brightness", (percent) => {
         const prev = last.current.brightness;
         last.current.brightness = percent;
-        if (prev !== undefined && prev !== percent) show({ kind: "brightness", percent });
+        if (prev !== undefined && prev !== percent && Date.now() > quiet.current) show({ kind: "brightness", percent });
       }),
       on<Privacy>("privacy", (p) => {
         setPrivacy(p);
@@ -195,7 +201,7 @@ export function useSystem() {
     }
   }, [event, now, show]);
 
-  return { battery, privacy, event, flash, show, endFlash, notes };
+  return { battery, privacy, event, flash, show, endFlash, hush, notes };
 }
 
 let audio: AudioContext | null = null;
@@ -300,7 +306,7 @@ const isNight = (now: number) => ((h) => h >= 23 || h < 6)(new Date(now).getHour
 /** The resting notch: Kit, plus a small chip only for what's going on right now (music bars, a
     timer, a conversion, a task, an event within the hour). Battery only when low or charging; the
     mic/camera dots always, since they're a privacy signal. Its width follows the content. */
-export function Collapsed({ ref, mood, accent, battery, privacy, event, tools, conversion, bars, dev }: {
+export function Collapsed({ ref, mood, accent, battery, privacy, event, tools, conversion, bars, dev, modeChip }: {
   ref?: React.Ref<HTMLDivElement>;
   /** What Kit shows; "idle" turns sleepy at night. */
   mood: Mood;
@@ -312,6 +318,8 @@ export function Collapsed({ ref, mood, accent, battery, privacy, event, tools, c
   bars?: React.ReactNode;
   /** A running `notch` task or an agent waiting for you (src/features/developer/dev.tsx). */
   dev?: React.ReactNode;
+  /** The mode that's on (src/features/controls/modes.tsx). */
+  modeChip?: React.ReactNode;
 }) {
   const now = useNow(60_000);
   const soon = event && event.start - now <= 60 * 60_000 ? event : null;
@@ -321,6 +329,7 @@ export function Collapsed({ ref, mood, accent, battery, privacy, event, tools, c
   return (
     <div ref={ref} className="mx-auto flex h-8.5 w-max min-w-22 items-center justify-center gap-2.5 px-3.5 text-[12.5px] font-medium whitespace-nowrap tabular-nums">
       <Kit mood={face} accent={accent} />
+      {modeChip}
       {bars}
       <ToolChip tools={tools} />
       <AnimatePresence>
@@ -440,6 +449,8 @@ export function FlashView({ flash }: { flash: Flash }) {
     case "mic":
       return <FlashRow icon={flash.muted ? "micOff" : "mic"} color={color} title={flash.error ? "Microphone not changed" : flash.muted ? "Microphone muted" : "Microphone on"}
         subtitle={flash.error ?? (flash.muted ? "No app can hear you" : "Apps can hear you")} />;
+    case "mode":
+      return <FlashRow icon={flash.icon} color={color} title={`${flash.name} is ${flash.on ? "on" : "off"}`} subtitle={flash.on ? undefined : "Things are back as they were"} />;
     case "privacy":
       return <FlashRow icon={flash.what} color={color} title={flash.app} subtitle={`is using your ${flash.what === "mic" ? "microphone" : "camera"}`} />;
     case "event":

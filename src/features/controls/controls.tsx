@@ -1,5 +1,5 @@
 // The Controls tab: volume, brightness, sound output, microphone, keep awake and Do Not Disturb in one
-// place (src-tauri/src/controls.rs). Ctrl+Alt+M mutes the microphone from anywhere.
+// place (src-tauri/src/controls.rs), and the modes that set several at once (modes.tsx). Ctrl+Alt+M mutes the microphone from anywhere.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -7,6 +7,7 @@ import { Round } from "../../components/controls";
 import { BLUE, Dial, Now, Panel, YELLOW, atText, type Tone } from "../../components/dial";
 import { Icon, type IconName } from "../../components/icons";
 import { useTip } from "../../components/tooltip";
+import { ModeButtons, ModeEditor, type Modes } from "./modes";
 
 type Volume = { percent: number; muted: boolean };
 type Output = { id: string; name: string; on: boolean };
@@ -123,7 +124,12 @@ function Power({ onError }: { onError: (e: string) => void }) {
   );
 }
 
-export function ControlsView({ awake, dnd, onDnd, micUsers }: { awake: Awake; dnd: boolean; onDnd: () => void; micUsers: string[] }) {
+export function ControlsView({ modes, ...rest }: { awake: Awake; dnd: boolean; onDnd: () => void; micUsers: string[]; modes: Modes }) {
+  const [editing, setEditing] = useState(false);
+  return editing ? <ModeEditor modes={modes} onBack={() => setEditing(false)} /> : <Panels modes={modes} {...rest} onEdit={() => setEditing(true)} />;
+}
+
+function Panels({ awake, dnd, onDnd, micUsers, modes, onEdit }: { awake: Awake; dnd: boolean; onDnd: () => void; micUsers: string[]; modes: Modes; onEdit: () => void }) {
   const [now, setNow] = useState<Controls | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<"outputs" | "awake" | null>(null);
@@ -162,7 +168,8 @@ export function ControlsView({ awake, dnd, onDnd, micUsers }: { awake: Awake; dn
     <div className="flex flex-col gap-2.5 px-1">
       <div className="flex h-6 items-center gap-2">
         <div className="text-[13px] font-semibold">Controls</div>
-        <div role="status" className="flex min-w-0 flex-1 justify-center">{error ? <span className="truncate text-[11px] text-[#ff8a80]">{error}</span> : <Now />}</div>
+        <div role="status" className="flex min-w-0 flex-1 justify-center">{error ?? modes.problem ? <span className="truncate text-[11px] text-[#ff8a80]">{error ?? modes.problem}</span> : <Now />}</div>
+        <Round icon="edit" label="Change the modes" size={12.5} className="size-6 bg-white/8 text-white/60 hover:bg-white/14 hover:text-white" onClick={onEdit} />
         <Power onError={setError} />
       </div>
       <Panel dial={
@@ -212,6 +219,7 @@ export function ControlsView({ awake, dnd, onDnd, micUsers }: { awake: Awake; dn
           <Tile icon="dnd" label="Do Not Disturb" on={dnd} color="#5e5ce6" state={dnd ? "On" : "Off"} onClick={onDnd} />
         </div>
       )}
+      {open !== "outputs" && modes.modes.length > 0 && <ModeButtons modes={modes} />}
     </div>
   );
 }

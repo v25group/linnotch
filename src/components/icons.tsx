@@ -1,6 +1,12 @@
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   Add01Icon,
+  Briefcase01Icon,
+  Book02Icon,
+  Moon02Icon,
+  GameController03Icon,
+  Sofa01Icon,
+  PencilEdit02Icon,
   CropIcon,
   MicOff01Icon,
   Coffee02Icon,
@@ -203,6 +209,12 @@ const icons = {
   incoming: ArrowDown02Icon,
   clock: Clock01Icon,
   battery: BatteryFullIcon,
+  work: Briefcase01Icon,
+  study: Book02Icon,
+  moon: Moon02Icon,
+  game: GameController03Icon,
+  sofa: Sofa01Icon,
+  edit: PencilEdit02Icon,
 };
 
 export type IconName = keyof typeof icons;

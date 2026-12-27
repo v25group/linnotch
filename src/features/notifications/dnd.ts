@@ -8,11 +8,12 @@ const DND_KEY = "island.dnd";
 
 export function useDnd() {
   const [dnd, setDnd] = useState(() => load(DND_KEY) === "1");
+  const set = useCallback((on: boolean) => (save(DND_KEY, on ? "1" : "0"), setDnd(on)), []);
   const toggle = useCallback(() => {
     setDnd((on) => {
       save(DND_KEY, on ? "0" : "1");
       return !on;
     });
   }, []);
-  return { dnd, toggle };
+  return { dnd, set, toggle };
 }

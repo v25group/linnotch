@@ -28,6 +28,7 @@ import { SkinContext, useSkin } from "./island/kit";
 import { NoteCard, NoteFlash, NotificationsView, useNoteColor } from "./features/notifications/notifications";
 import { DevCard, DevChip, DevFlashView, DevView, useDev, useDevEnabled, useGitHub, useMeters } from "./features/developer/dev";
 import { ControlsView, useAwake } from "./features/controls/controls";
+import { ModeChip, useModes } from "./features/controls/modes";
 import { TrayView, useTray } from "./features/tray/tray";
 import { formatSize } from "./lib/size";
 import { NotesView } from "./features/notes/notes";
@@ -329,10 +330,10 @@ export default function App() {
   // Drag positions arrive in physical pixels; the page works in CSS pixels.
   const dragAt = dragging && dragPoint ? { x: dragPoint.x / devicePixelRatio, y: dragPoint.y / devicePixelRatio } : null;
   const [stage, setStage] = useState<Stage>({ kind: "idle" });
-  const { battery, privacy, event, flash: rawFlash, show, endFlash, notes } = useSystem();
+  const { battery, privacy, event, flash: rawFlash, show, endFlash, hush, notes } = useSystem();
   const { unread, markRead } = notes;
   // Do Not Disturb hides notification pop-ups; they still collect in the Notifications tab.
-  const { dnd, toggle: toggleDnd } = useDnd();
+  const { dnd, set: setDnd, toggle: toggleDnd } = useDnd();
   useDownloads(useCallback((d: Download) => show({ kind: "download", ...d }), [show]));
   const clips = useClipboard();
   const devTab = useDevEnabled();
@@ -401,6 +402,10 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [flash?.kind]);
   const playing = player.media?.playing ? player.media : null;
+  const modes = useModes({
+    dnd, setDnd, awake, tools, show, hush,
+    pauseMusic: () => [local, system].forEach((p) => p.media?.playing && p.control("toggle")),
+  });
   // Updates restart the island, so automatic ones wait until it's closed, its own player is quiet
   // and no file is being converted.
   const updater = useUpdater(() => !hovered && !local.media?.playing && stage.kind !== "converting", useCallback((version: string) => show({ kind: "update", version }), [show]));
@@ -641,6 +646,7 @@ export default function App() {
     { icon: "settings", label: "Settings", onClick: () => openTab("settings") },
     { icon: "bell", label: "Notifications", onClick: () => openTab("notifications") },
     { icon: "dnd", label: "Do Not Disturb", checked: dnd, onClick: toggleDnd },
+    ...(modes.active ? [{ icon: modes.active.icon, label: `Turn off ${modes.active.name}`, onClick: () => void modes.end() }] : []),
     { icon: "power", label: "Quit linnotch", line: true, danger: true, onClick: () => invoke("quit").catch(() => {}) },
   ];
   // At rest only the very edge catches the cursor, then the bend.
@@ -667,7 +673,7 @@ export default function App() {
     <div className="relative flex flex-col items-center" style={{ gap: TRAY_GAP }}
       onContextMenu={(e) => {
         // Text boxes keep their own menu (paste, spelling).
-        if ((e.target as HTMLElement).closest("input, textarea")) return;
+        if ((e.target as HTMLElement).closest("input:not([type=range]), textarea")) return;
         e.preventDefault();
         setMenu({ x: e.clientX, y: e.clientY });
       }}>
@@ -707,6 +713,7 @@ export default function App() {
                 // Kit concentrates on a running task, bobs to music, else just hangs out.
                 mood={dev.running.length ? "focus" : playing ? "music" : "idle"} accent={player.color}
                 bars={playing ? <Bars playing color={player.color} /> : undefined}
+                modeChip={<ModeChip mode={modes.active} />}
                 dev={<DevChip dev={dev} meters={meters} />} />
               </div>
             )}
@@ -740,7 +747,7 @@ export default function App() {
                     {tab === "timer" && <TimerView tools={tools} bars={playing ? <Bars playing color={player.color} /> : undefined} />}
                     {tab === "system" && <SystemView />}
                     {tab === "tray" && <TrayView tray={files} />}
-                    {tab === "controls" && <ControlsView awake={awake} dnd={dnd} onDnd={toggleDnd} micUsers={privacy.mic} />}
+                    {tab === "controls" && <ControlsView awake={awake} dnd={dnd} onDnd={toggleDnd} micUsers={privacy.mic} modes={modes} />}
                     {tab === "clipboard" && <ClipboardView clips={clips} />}
                     {tab === "notifications" && <NotificationsView store={notes} dnd={dnd} onDnd={toggleDnd} />}
                     {tab === "shelf" && <ShelfView shots={shots} task={shotTask} onTaskDone={shotTaskDone} onEditing={onEditing} />}
