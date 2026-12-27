@@ -43,6 +43,49 @@ pub fn keep_on_top(hwnd: isize) {
     let _ = unsafe { SetWindowPos(HWND(hwnd as *mut _), Some(HWND_TOPMOST), 0, 0, 0, 0, flags) };
 }
 
+/// The primary monitor without the taskbar, in physical px (left, top, right, bottom), and its scale.
+pub fn work_area() -> Option<([i32; 4], f64)> {
+    use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITORINFO};
+    use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
+    let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+    let (mut dpi, mut dpi_y) = (96, 96);
+    unsafe {
+        if !GetMonitorInfoW(primary_monitor(), &mut info).as_bool() {
+            return None;
+        }
+        let _ = GetDpiForMonitor(primary_monitor(), MDT_EFFECTIVE_DPI, &mut dpi, &mut dpi_y);
+    }
+    let r = info.rcWork;
+    Some(([r.left, r.top, r.right, r.bottom], dpi as f64 / 96.0))
+}
+
+/// Where the mouse is, in physical px.
+pub fn cursor() -> Option<(i32, i32)> {
+    let mut p = windows::Win32::Foundation::POINT::default();
+    unsafe { windows::Win32::UI::WindowsAndMessaging::GetCursorPos(&mut p) }.ok().map(|_| (p.x, p.y))
+}
+
+/// Moves a window without touching its size, its place among the others or the focus.
+pub fn move_window(hwnd: isize, x: i32, y: i32) {
+    use windows::Win32::UI::WindowsAndMessaging::{SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOOWNERZORDER, SWP_NOSIZE, SWP_NOZORDER, SetWindowPos};
+    let flags = SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_ASYNCWINDOWPOS;
+    let _ = unsafe { SetWindowPos(HWND(hwnd as *mut _), None, x, y, 0, 0, flags) };
+}
+
+/// Shows or hides a window without giving it the focus.
+pub fn show_window(hwnd: isize, on: bool) {
+    use windows::Win32::UI::WindowsAndMessaging::{SW_HIDE, SW_SHOWNOACTIVATE, ShowWindowAsync};
+    let _ = unsafe { ShowWindowAsync(HWND(hwnd as *mut _), if on { SW_SHOWNOACTIVATE } else { SW_HIDE }) };
+}
+
+/// Gives the focus back to the window the user was working in.
+pub fn give_focus_back() {
+    let last = LAST_OTHER_WINDOW.load(std::sync::atomic::Ordering::Relaxed);
+    if last != 0 {
+        let _ = unsafe { windows::Win32::UI::WindowsAndMessaging::SetForegroundWindow(HWND(last as *mut _)) };
+    }
+}
+
 /// The window the user is working in.
 pub fn foreground_window() -> isize {
     unsafe { windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow() }.0 as isize

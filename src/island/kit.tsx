@@ -7,7 +7,7 @@ import { createContext, useContext, useEffect, useId, useRef, useState } from "r
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { listen } from "@tauri-apps/api/event";
 import { load, save } from "../lib/storage";
-import { GLOWS, outfitOf, todayOf, useCheering, useCompanion, type Glow } from "./companion";
+import { companion, GLOWS, isOut, outfitOf, todayOf, useCheering, useCompanion, type Glow } from "./companion";
 import type { EyeStyle, Festive, Outfit } from "./outfit";
 
 export type Mood = "idle" | "music" | "focus" | "sleep" | "worried" | "happy";
@@ -21,7 +21,7 @@ const ACTIVITIES: Activity[] = ["look", "wander", "wag", "yawn", "hop", "tilt"];
 const LENGTH: Record<Activity, number> = { rest: 0, look: 2.4, wander: 3.2, wag: 1.8, yawn: 1.6, hop: 1.1, tilt: 2 };
 
 /** Blinks every few seconds, at slightly random times so it doesn't feel mechanical. */
-function useBlink(on: boolean) {
+export function useBlink(on: boolean) {
   const [closed, setClosed] = useState(false);
   useEffect(() => {
     if (!on) return;
@@ -86,7 +86,7 @@ function Eyes({ mood, blink, activity }: { mood: Mood; blink: boolean; activity:
 }
 
 /** Headphones in the song's colour, over the ears. */
-function Headphones({ color }: { color: string }) {
+export function Headphones({ color }: { color: string }) {
   return (
     <g>
       <path d="M6 12 C6 1.2 26.6 1.2 26.6 12" fill="none" stroke={GAP} strokeWidth={4.2} />
@@ -109,7 +109,7 @@ function Floater({ children, delay = 0, className = "right-0 text-white/65" }: {
 const edge = { stroke: GAP, strokeWidth: 1.3, strokeLinejoin: "round" as const, paintOrder: "stroke" as const };
 
 /** What's worn on the head or the face; it moves with the head. */
-function OnHead({ outfit }: { outfit: Outfit | null }) {
+export function OnHead({ outfit }: { outfit: Outfit | null }) {
   switch (outfit) {
     case "glasses": return (
       <g fill="rgb(255 255 255 / 0.28)" stroke="#fff" strokeWidth={1.15}>
@@ -171,7 +171,7 @@ function OnHead({ outfit }: { outfit: Outfit | null }) {
 }
 
 /** What's worn round the neck or stands on the island: in front of it, behind the paws. */
-function OnIsland({ outfit, still }: { outfit: Outfit | null; still: boolean }) {
+export function OnIsland({ outfit, still }: { outfit: Outfit | null; still: boolean }) {
   if (outfit === "scarf") return (
     <g {...edge} fill="#e5383b">
       <path d="M16.6 18.4L15.6 25.4L20 25.8L20.4 18.4Z" />
@@ -191,7 +191,7 @@ function OnIsland({ outfit, still }: { outfit: Outfit | null; still: boolean }) 
 
 const CONFETTI = ["#ffd21f", "#ff5d95", "#4fd18b", "#5ab8ff", "#b18cff", "#ffa04d"];
 /** Two bursts of paper around Kit. */
-function Confetti() {
+export function Confetti() {
   return (
     <span className="pointer-events-none absolute top-1/2 left-1/2" aria-hidden>
       {Array.from({ length: 14 }, (_, i) => {
@@ -238,7 +238,8 @@ const STROKE = 45;
 export function Kit({ mood, size, accent }: { mood: Mood; size?: number; accent?: string }) {
   const eyes = useContext(SkinContext) === "eyes";
   const still = useReducedMotion();
-  const outfit = outfitOf(useCompanion());
+  const kit = useCompanion();
+  const outfit = outfitOf(kit);
   const cheering = useCheering();
   const [hopping, hop] = usePulse(900);
   const [petted, pet] = usePulse(1300);
@@ -253,6 +254,8 @@ export function Kit({ mood, size, accent }: { mood: Mood; size?: number; accent?
     Object.assign(s, { at: now, way: 0 });
     pet();
   };
+  // Out on the screen: only the island is left here, and clicking it calls Kit back.
+  if (!eyes && isOut(kit)) return <EmptyIsland size={size} />;
   const glad = cheering || petted || hopping;
   const shown: Mood = glad ? "happy" : awake && mood === "sleep" ? "idle" : mood;
   return (
@@ -267,11 +270,21 @@ export function Kit({ mood, size, accent }: { mood: Mood; size?: number; accent?
   );
 }
 
+/** The island without Kit, who is out on the screen. */
+function EmptyIsland({ size = 25 }: { size?: number }) {
+  return (
+    <button aria-label="Call Kit back" onClick={() => companion.out({ mode: "home" })} className="grid shrink-0 cursor-pointer place-items-center outline-none" style={{ width: (size * 40) / 28, height: size }}>
+      <svg viewBox="0 0 40 28" width={(size * 40) / 28} height={size} aria-hidden><rect x={4} y={13} width={28.6} height={9.4} rx={4.7} fill="#ffc48c" opacity={0.85} /></svg>
+    </button>
+  );
+}
+
 /** Kit coming to celebrate where there's no Kit otherwise. */
 export function KitCheers() {
+  const out = isOut(useCompanion()), cheering = useCheering();
   return (
     <AnimatePresence>
-      {useCheering() && (
+      {cheering && !out && (
         <motion.span key="kit" className="grid shrink-0" initial={{ opacity: 0, scale: 0.4, y: 8 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.4, y: 8 }}
           transition={{ type: "spring", stiffness: 420, damping: 20 }}>
           <Kit mood="happy" size={22} />

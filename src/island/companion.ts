@@ -11,6 +11,8 @@ export type Glow = keyof typeof GLOWS;
 /** How long Kit celebrates. */
 export const CHEER_MS = 4000;
 
+export type OutMode = "roam" | "stay" | "home";
+
 type Companion = {
   /** null: nothing on purpose. undefined: never chosen, so the first thing earned is put on. */
   wear?: Wear | null;
@@ -22,6 +24,9 @@ type Companion = {
   days: boolean;
   /** Sit beside the clock on the open island. */
   clock: boolean;
+  /** Out on the screen. `on`: allowed to; `mode`: what Kit does there, or "home" for now. `at`: where Kit
+      stays, 0 to 1 along the screen. */
+  out: { on: boolean; mode: OutMode; at: number | null };
   /** Something was earned that hasn't been looked at in Settings yet. */
   fresh: boolean;
 };
@@ -41,6 +46,7 @@ function read(): Companion {
     eyes: owned(EYES, s.eyes, counts)?.id,
     glow: Object.keys(GLOWS).includes(String(s.glow)) ? s.glow! : "blue",
     counts, days: s.days !== false, clock: s.clock !== false, fresh: !!s.fresh,
+    out: { on: s.out?.on === true, mode: s.out?.mode === "stay" || s.out?.mode === "home" ? s.out.mode : "roam", at: typeof s.out?.at === "number" ? s.out.at : null },
   };
 }
 
@@ -53,6 +59,13 @@ function set(change: Partial<Companion>) {
   listeners.forEach((f) => f());
 }
 
+// Kit's own window (pet.tsx) follows what's changed on the island's page.
+if (typeof addEventListener === "function") addEventListener("storage", (e) => {
+  if (e.key !== KEY) return;
+  state = read();
+  listeners.forEach((f) => f());
+});
+
 export const useCompanion = () => useSyncExternalStore(subscribe, () => state);
 export const companion = {
   wear: (wear: Wear | null) => (!wear || owned(WARDROBE, wear, state.counts)) && set({ wear }),
@@ -60,9 +73,12 @@ export const companion = {
   glow: (glow: Glow) => set({ glow }),
   days: (days: boolean) => set({ days }),
   clock: (clock: boolean) => set({ clock }),
+  out: (out: Partial<Companion["out"]>) => set({ out: { ...state.out, ...out } }),
   seen: () => state.fresh && set({ fresh: false }),
 };
 
+/** Kit is out on the screen, so not in the notch. */
+export const isOut = (c: Pick<Companion, "out">) => c.out.on && c.out.mode !== "home";
 /** Today's special outfit, if there is one and Kit may dress up. */
 export const todayOf = (c: Companion, now = new Date()) => (c.days ? festive(now) : null);
 /** What Kit has on now. */

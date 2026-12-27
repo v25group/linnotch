@@ -13,7 +13,7 @@ linnotch/
 │   ├── assets/               The linnotch icon used inside the UI
 │   ├── components/           Shared pieces: icons (Hugeicons), tooltips, the dial, small controls
 │   ├── lib/                  Small helpers: storage (localStorage that never throws)
-│   ├── island/               The resting notch, its pop-ups (battery, volume, notifications…), hiding it and its menu
+│   ├── island/               The resting notch, its pop-ups (battery, volume, notifications…), hiding it and its menu; Kit (kit.tsx), and Kit out on the screen (pet.tsx, body.tsx)
 │   └── features/             One folder per tab or feature
 │       ├── music/            The Music tab (view.tsx): now playing, songs + player, playlists, radio
 │       ├── system/           System tab: how busy the PC is
@@ -48,6 +48,7 @@ linnotch/
 │   ├── src/notes.rs          Notes files
 │   ├── src/focus.rs          Focus sessions: keeps other apps out of the way
 │   ├── src/pins.rs           Bookshelf pins
+│   ├── src/pet/              Kit out on the screen: what Kit does (brain.rs), and the small window that follows (mod.rs)
 │   ├── src/taskbar.rs        Brings the taskbar back for people who had 1.0.0's desktop dock on
 │   ├── src/dev.rs            Developer tab: local endpoint, ports, Docker, GitHub, setup and cleanup
 │   ├── src/update.rs         Signed updates from GitHub releases
@@ -84,3 +85,5 @@ npm test                              # TypeScript, the parser self-checks and t
 12. **Keep `taskbar.rs` and `--restore-taskbar`.** 1.0.0 had a desktop dock that hid the Windows taskbar. Someone who updates from it with the dock on gets their taskbar back only through these.
 13. **tao drops click-through** when it creates, sizes or moves a window. Set it again afterwards, or the invisible part of the window blocks clicks.
 14. **Never shorten what Allow / Deny shows.** A question is shown whole or handed to the terminal, and every answer carries the number of the question it's for.
+15. **Kit's window (`pet/`) must be made with the island's browser arguments** and from an `async` command. WebView2 refuses a second window in the same data folder with other arguments, and making one in an ordinary command locks up.
+16. **No endless `motion` animations on Kit out on the screen.** They draw at the screen's full rate all day: a sitting Kit kept half a processor core busy. Use `Move` and `Drift` (src/island/move.tsx).

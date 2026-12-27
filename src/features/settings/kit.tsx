@@ -5,13 +5,18 @@ import { Icon } from "../../components/icons";
 import { Switch } from "../../components/controls";
 import { useTip } from "../../components/tooltip";
 import { EyePair, Fox, Kit, type Skin, type useSkin } from "../../island/kit";
-import { GLOWS, companion, todayOf, useCompanion, type Glow } from "../../island/companion";
+import { GLOWS, companion, todayOf, useCompanion, type Glow, type OutMode } from "../../island/companion";
 import { EYES, WARDROBE, has, type Count, type Counts, type Needs } from "../../island/outfit";
 import { Choice, Row, Swatch } from "./look";
 
 const SKINS: { id: Skin; label: string; hint: string }[] = [
   { id: "kit", label: "Kit", hint: "The fox, linnotch's own" },
   { id: "eyes", label: "Eyes", hint: "Just Kit's eyes, following your mouse" },
+];
+const PLACES: { id: OutMode; label: string; hint: string }[] = [
+  { id: "roam", label: "Roam", hint: "Kit walks about. Click, stroke or pick Kit up;\nright-click for more" },
+  { id: "stay", label: "Stay", hint: "Kit stays in one place. Drag Kit to another" },
+  { id: "home", label: "In the notch", hint: "Kit comes back for now" },
 ];
 const WHAT: Record<Count, string> = { focus: "focus sessions", lists: "checklists" };
 
@@ -49,14 +54,22 @@ export function KitPane({ skin }: { skin: ReturnType<typeof useSkin> }) {
   const kit = useCompanion();
   useEffect(() => void companion.seen(), []);
   const eyes = kit.eyes ?? "round";
+  const fox = skin.skin === "kit", out = fox && kit.out.on;
   return (
     <div className="flex flex-col gap-2.5">
-      <div className="flex h-18 items-center justify-center gap-5 rounded-2xl bg-white/5">
+      <div className={`flex h-18 items-center rounded-2xl bg-white/5 ${fox ? "gap-3 pr-2.5 pl-3" : "justify-center gap-5"}`}>
         <Kit mood="idle" size={44} />
-        <div className="text-[11.5px] leading-snug text-white/50">
-          <div className="text-[12.5px] font-medium text-white/90">{todayOf(kit) ? "Dressed up for today" : "Say hello"}</div>
-          Click, or stroke with the mouse
-        </div>
+        {out ? (
+          <div role="group" aria-label="Where Kit is" className="flex min-w-0 flex-1 gap-1.5">
+            {PLACES.map((p) => <Choice key={p.id} label={p.label} hint={p.hint} on={kit.out.mode === p.id} onClick={() => companion.out({ mode: p.id })} />)}
+          </div>
+        ) : (
+          <div className={`text-[11.5px] leading-snug text-white/50 ${fox ? "min-w-0 flex-1" : ""}`}>
+            <div className="text-[12.5px] font-medium text-white/90">{todayOf(kit) ? "Dressed up for today" : fox ? "Let Kit out on the screen" : "Say hello"}</div>
+            {fox ? "Kit walks along the taskbar and plays" : "Click, or stroke with the mouse"}
+          </div>
+        )}
+        {fox && <Switch on={kit.out.on} onClick={() => companion.out({ on: !kit.out.on, mode: "roam" })} label="Let Kit out on the screen" />}
       </div>
       <Row label="Who lives in the notch">
         {SKINS.map((s) => <Choice key={s.id} label={s.label} hint={s.hint} on={skin.skin === s.id} onClick={() => skin.choose(s.id)} />)}

@@ -24,6 +24,8 @@ import { useDnd } from "./features/notifications/dnd";
 import { useLook } from "./features/settings/look";
 import { useDockTabs, type DOCK, type DockTabs, type HoverTab } from "./features/settings/tabs";
 import { PinDropView, PinsView, usePins } from "./features/pins/pins";
+import { useKitOut } from "./island/out";
+import { companion, isOut, useCompanion } from "./island/companion";
 import { MoodContext, SkinContext, useSkin, type Mood } from "./island/kit";
 import { finished } from "./island/companion";
 import { NoteCard, NoteFlash, NotificationsView, useNoteColor } from "./features/notifications/notifications";
@@ -342,6 +344,7 @@ export default function App() {
   const pins = usePins();
   const skin = useSkin();
   const look = useLook();
+  const kit = useCompanion();
   const [ctrl, setCtrl] = useState(false);
   const files = useTray();
   const awake = useAwake();
@@ -648,6 +651,7 @@ export default function App() {
     { icon: "settings", label: "Settings", onClick: () => openTab("settings") },
     { icon: "bell", label: "Notifications", onClick: () => openTab("notifications") },
     { icon: "dnd", label: "Do Not Disturb", checked: dnd, onClick: toggleDnd },
+    ...(kit.out.on && skin.skin === "kit" ? [{ icon: "paw" as const, label: isOut(kit) ? "Call Kit back" : "Let Kit out", onClick: () => companion.out({ mode: isOut(kit) ? "home" : "roam" }) }] : []),
     ...(modes.active ? [{ icon: modes.active.icon, label: `Turn off ${modes.active.name}`, onClick: () => void modes.end() }] : []),
     { icon: "power", label: "Quit linnotch", line: true, danger: true, onClick: () => invoke("quit").catch(() => {}) },
   ];
@@ -669,11 +673,13 @@ export default function App() {
   const spring = { type: "spring", stiffness: 380, damping: 32 } as const;
   // Kit concentrates on a running task, bobs to music, else just hangs out.
   const mood: Mood = dev.running.length ? "focus" : playing ? "music" : "idle";
+  const face = faceOf(mood, battery, Date.now());
+  useKitOut(skin.skin, face, player.color);
   const conversion = converting ? { progress: converting.progress, color: accent } : null;
 
   return (
     <SkinContext.Provider value={skin.skin}>
-    <MoodContext.Provider value={{ mood: faceOf(mood, battery, Date.now()), accent: player.color }}>
+    <MoodContext.Provider value={{ mood: face, accent: player.color }}>
     <TooltipLayer active={over}>
     <div className="relative flex flex-col items-center" style={{ gap: TRAY_GAP }}
       onContextMenu={(e) => {
