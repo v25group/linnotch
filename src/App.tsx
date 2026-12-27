@@ -616,7 +616,9 @@ export default function App() {
   const pinned = stagePinned || forced || editing;
   const resting = (stage.kind === "idle" || converting) && !hovered && !dragging;
   const openWith = dragging && !shift && !ctrl;
-  const view = resting ? (flash ? "flash" : tucked || near || over ? "tucked" : "collapsed") : openWith ? "openwith" : dragging && ctrl ? "pin" : dragging ? "convert" : showHeld ? "held" : stage.kind === "idle" ? "hint" : stage.kind;
+  // Without Kit there's nothing to see at rest, so the notch goes too; unlike "Hide the notch" every pop-up still comes.
+  const kitOut = skin.skin === "kit" && isOut(kit);
+  const view = resting ? (flash ? "flash" : tucked || kitOut || near || over ? "tucked" : "collapsed") : openWith ? "openwith" : dragging && ctrl ? "pin" : dragging ? "convert" : showHeld ? "held" : stage.kind === "idle" ? "hint" : stage.kind;
   // The resting notch is drawn at the size chosen in Settings.
   const rest = { width: (restWidth || 76) * look.scale, height: COLLAPSED.height * look.scale };
   const size =
