@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **The tray icon looks like the logo:** the fox with its smile and paws, drawn sharp for your screen's scaling, instead of a very simple version of it.
+
 ## 1.2.0
 
 Kit comes alive and can leave the notch, two tools for your screen, Modes, and new Quick note and Settings tabs.

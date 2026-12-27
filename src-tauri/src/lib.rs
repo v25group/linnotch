@@ -283,6 +283,30 @@ const SHORTCUTS: &[(Code, &str)] = &[
 /// Where people report problems and ideas (the repo takes issues, not pull requests).
 pub const ISSUES_URL: &str = "https://github.com/v25group/linnotch/issues";
 
+/// How many pixels wide the tray draws its icons: 16 at 100%, 20 at 125%, 24 at 150%.
+fn tray_size() -> u32 {
+    #[cfg(windows)]
+    {
+        use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_CXSMICON};
+        unsafe { GetSystemMetrics(SM_CXSMICON) }.max(16) as u32
+    }
+    #[cfg(not(windows))]
+    32
+}
+
+/// The logo drawn at exactly that size: Windows shrinks a bigger picture roughly, and the fox's face is lost.
+fn tray_picture(size: u32) -> tauri::image::Image<'static> {
+    match size {
+        ..=16 => tauri::include_image!("icons/tray-16.png"),
+        17..=20 => tauri::include_image!("icons/tray-20.png"),
+        21..=24 => tauri::include_image!("icons/tray-24.png"),
+        25..=28 => tauri::include_image!("icons/tray-28.png"),
+        29..=32 => tauri::include_image!("icons/tray-32.png"),
+        33..=40 => tauri::include_image!("icons/tray-40.png"),
+        _ => tauri::include_image!("icons/tray-48.png"),
+    }
+}
+
 /// The tray icon: quit (the notch's right-click menu has it too), plus start-with-Windows and a way to report issues.
 fn tray(app: &tauri::App) -> tauri::Result<()> {
     use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
@@ -294,8 +318,7 @@ fn tray(app: &tauri::App) -> tauri::Result<()> {
     let menu = Menu::with_items(app, &[&version, &PredefinedMenuItem::separator(app)?, &startup, &issue, &PredefinedMenuItem::separator(app)?, &quit])?;
     let check = startup.clone();
     app.manage(StartupItem(startup.clone()));
-    // Its own simple picture: the app icon has too much detail for 16 px.
-    let tray = TrayIconBuilder::with_id("main").icon(tauri::include_image!("icons/tray.png")).tooltip("linnotch").menu(&menu).show_menu_on_left_click(true);
+    let tray = TrayIconBuilder::with_id("main").icon(tray_picture(tray_size())).tooltip("linnotch").menu(&menu).show_menu_on_left_click(true);
     tray.on_menu_event(move |app, event| match event.id().as_ref() {
         "startup" => {
             // The check mark flips by itself on click; make the setting follow it.
@@ -419,6 +442,16 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_tray_gets_a_picture_of_its_own_size() {
+        for size in [16, 20, 24, 28, 32, 40, 48] {
+            let picture = tray_picture(size);
+            assert_eq!((picture.width(), picture.height()), (size, size));
+        }
+        assert_eq!(tray_picture(22).width(), 24, "between two sizes, the bigger one");
+        assert_eq!(tray_picture(64).width(), 48);
+    }
 
     #[test]
     fn pill_hit_area_follows_the_reported_size() {
