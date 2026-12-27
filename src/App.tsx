@@ -12,7 +12,7 @@ import { BEND, Bend, EDGE, IslandMenu, menuBox, useTucked, type MenuAt, type Men
 import { useRadio } from "./features/music/radio";
 import { MusicView, usePlaylists, useRecents, type MusicSection } from "./features/music/view";
 import { CONVERT, ConvertView, ISLAND_NOTES, ISLAND_PLAYER, OpenWithView, appAt, looksLikeFile, useOpenWith, withIslandPlayer } from "./features/files/openwith";
-import { COLOR, Collapsed, FlashView, chime, flashColor, useSystem, type Flash } from "./island/system";
+import { COLOR, Collapsed, FlashView, chime, faceOf, flashColor, useSystem, type Flash } from "./island/system";
 import { FocusFlash, useTools, type Ding } from "./features/timer/timer";
 import { TimerView } from "./features/timer/view";
 import { SystemView } from "./features/system/system";
@@ -24,7 +24,8 @@ import { useDnd } from "./features/notifications/dnd";
 import { useLook } from "./features/settings/look";
 import { useDockTabs, type DOCK, type DockTabs, type HoverTab } from "./features/settings/tabs";
 import { PinDropView, PinsView, usePins } from "./features/pins/pins";
-import { SkinContext, useSkin } from "./island/kit";
+import { MoodContext, SkinContext, useSkin, type Mood } from "./island/kit";
+import { finished } from "./island/companion";
 import { NoteCard, NoteFlash, NotificationsView, useNoteColor } from "./features/notifications/notifications";
 import { DevCard, DevChip, DevFlashView, DevView, useDev, useDevEnabled, useGitHub, useMeters } from "./features/developer/dev";
 import { ControlsView, useAwake } from "./features/controls/controls";
@@ -357,7 +358,8 @@ export default function App() {
   const shots = useShelf(useCallback((shot: Shot) => show({ kind: "screenshot", ...shot }), [show]));
   const ring = useRef(() => {});
   const onTimerDone = useCallback((d: Ding) => {
-    show({ kind: "timer", ...d });
+    const got = d.cheer && finished("focus");
+    show({ kind: "timer", ...d, ...(got && { subtitle: `Kit earned something to wear: ${got.label.toLowerCase()}` }) });
     chime();
     if (d.ring) ring.current();
   }, [show]);
@@ -665,10 +667,13 @@ export default function App() {
 
   const radius = view === "collapsed" || view === "tucked" ? 14 * look.scale : view === "flash" && flash?.kind !== "volume" && flash?.kind !== "brightness" ? 22 : 26;
   const spring = { type: "spring", stiffness: 380, damping: 32 } as const;
+  // Kit concentrates on a running task, bobs to music, else just hangs out.
+  const mood: Mood = dev.running.length ? "focus" : playing ? "music" : "idle";
   const conversion = converting ? { progress: converting.progress, color: accent } : null;
 
   return (
     <SkinContext.Provider value={skin.skin}>
+    <MoodContext.Provider value={{ mood: faceOf(mood, battery, Date.now()), accent: player.color }}>
     <TooltipLayer active={over}>
     <div className="relative flex flex-col items-center" style={{ gap: TRAY_GAP }}
       onContextMenu={(e) => {
@@ -710,8 +715,7 @@ export default function App() {
             {view === "collapsed" && (
               <div style={{ zoom: look.scale }}>
               <Collapsed ref={restRef} battery={battery} privacy={privacy} event={event} tools={tools} conversion={conversion}
-                // Kit concentrates on a running task, bobs to music, else just hangs out.
-                mood={dev.running.length ? "focus" : playing ? "music" : "idle"} accent={player.color}
+                mood={mood} accent={player.color}
                 bars={playing ? <Bars playing color={player.color} /> : undefined}
                 modeChip={<ModeChip mode={modes.active} />}
                 dev={<DevChip dev={dev} meters={meters} />} />
@@ -881,6 +885,7 @@ export default function App() {
       </AnimatePresence>
     </div>
     </TooltipLayer>
+    </MoodContext.Provider>
     </SkinContext.Provider>
   );
 }

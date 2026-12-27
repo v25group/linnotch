@@ -23,8 +23,8 @@ export type Tool =
   | { mode: "stopwatch"; start: number; elapsed: number | null; laps: number[] }; // `elapsed` while paused; laps: total ms at each lap
 export type Alarm = { id: number; at: number; label: string };
 /** What the island says when something ends. `ring`: a timer or alarm, which pauses the music while
-    it rings (a Pomodoro moving on doesn't). */
-export type Ding = { title: string; subtitle: string; alarm?: boolean; ring?: boolean };
+    it rings (a Pomodoro moving on doesn't). `cheer`: a focus session was finished. */
+export type Ding = { title: string; subtitle: string; alarm?: boolean; ring?: boolean; cheer?: boolean };
 export type FocusApp = { exe: string; name: string; icon?: string | null };
 
 const TOOL_KEY = "island.timer";
@@ -100,7 +100,7 @@ export function useTools(onDing: (d: Ding) => void, onBlocked: (app: string) => 
     }
     if (tool.mode === "focus") {
       setTool(null);
-      ding.current({ title: "Focus done", subtitle: `${lengthText(tool.total)} of focus · every app is back` });
+      ding.current({ title: "Focus done", subtitle: `${lengthText(tool.total)} of focus · every app is back`, cheer: true });
       return;
     }
     if (tool.phase === "focus") {
@@ -112,7 +112,7 @@ export function useTools(onDing: (d: Ding) => void, onBlocked: (app: string) => 
     setTool({ mode: "pomodoro", ...next, ...countdown(POMODORO[next.phase]) });
     ding.current(next.phase === "focus"
       ? { title: "Back to focus", subtitle: todo || `Session ${next.round} of ${POMODORO.rounds} · 25 minutes` }
-      : { title: next.phase === "long" ? "Long break" : "Take a break", subtitle: `${next.phase === "long" ? 15 : 5} minutes · session ${tool.round} done` });
+      : { title: next.phase === "long" ? "Long break" : "Take a break", subtitle: `${next.phase === "long" ? 15 : 5} minutes · session ${tool.round} done`, cheer: true });
   }, [tool, now, todo]);
 
   useEffect(() => {

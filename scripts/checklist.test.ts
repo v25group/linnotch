@@ -1,6 +1,6 @@
 // Self-check for the notes' checklists. Run: npm test
 import assert from "node:assert/strict";
-import { item, onEnter, plain, tick, toggleList, type Edit } from "../src/features/notes/checklist.ts";
+import { allDone, item, onEnter, plain, tick, toggleList, type Edit } from "../src/features/notes/checklist.ts";
 
 const apply = (text: string, e: Edit | null) => (e ? text.slice(0, e.start) + e.insert + text.slice(e.end) : "none");
 assert.equal(item("[ ] milk")?.done, false);
@@ -23,4 +23,9 @@ assert.equal(apply("a\nb\nc", toggleList("a\nb\nc", 2, 2)), "a\n[ ] b\nc");
 
 assert.equal(apply("a\n[ ] b", tick("a\n[ ] b", 2)), "a\n[x] b");
 assert.equal(apply("- [X] b\nc", tick("- [X] b\nc", 0)), "- [ ] b\nc");
+
+assert.ok(allDone("Shop\n[x] milk\n- [X] eggs\n"));
+assert.ok(!allDone("[x] milk\n[ ] eggs"));
+assert.ok(!allDone("[x] milk"), "one item isn't a list");
+assert.ok(!allDone("just text"));
 console.log("checklist.ts: all checks passed");

@@ -105,6 +105,8 @@ import {
   ArrowUp02Icon,
   ArrowDown02Icon,
   Clock01Icon,
+  PawPrintIcon,
+  SquareLock02Icon,
   BatteryFullIcon,
 } from "@hugeicons/core-free-icons";
 
@@ -208,6 +210,8 @@ const icons = {
   upload: ArrowUp02Icon,
   incoming: ArrowDown02Icon,
   clock: Clock01Icon,
+  paw: PawPrintIcon,
+  lock: SquareLock02Icon,
   battery: BatteryFullIcon,
   work: Briefcase01Icon,
   study: Book02Icon,

@@ -3,14 +3,16 @@
 // selecting and undo are the text area's own.
 import { useImperativeHandle, useMemo, useRef } from "react";
 import { Icon } from "../../components/icons";
-import { item, onEnter, tick, toggleList, type Edit } from "./checklist";
+import { allDone, item, onEnter, tick, toggleList, type Edit } from "./checklist";
 
 /** Longer notes, and files that aren't notes, are plain text: drawing them twice would be slow. */
 const DRAWN_MAX = 20_000;
 export type EditorHandle = { focus: () => void; toggleList: () => void };
 
-export function Editor({ ref, text, plain, disabled, background, onChange }: {
+export function Editor({ ref, text, plain, disabled, background, onChange, onDone }: {
   ref: React.Ref<EditorHandle>; text: string; plain: boolean; disabled: boolean; background?: string; onChange: (text: string) => void;
+  /** The last box of a checklist was just ticked. */
+  onDone: () => void;
 }) {
   const area = useRef<HTMLTextAreaElement>(null);
   const drawn = !plain && text.length <= DRAWN_MAX;
@@ -77,7 +79,11 @@ export function Editor({ ref, text, plain, disabled, background, onChange }: {
                     <span className="relative text-transparent" aria-hidden={false}>
                       {it.marker}
                       <button role="checkbox" aria-checked={it.done} aria-label={it.text || "Empty item"} tabIndex={-1}
-                        onPointerDown={(e) => e.preventDefault()} onMouseDown={(e) => e.preventDefault()} onClick={() => apply(tick(text, at), true)}
+                        onPointerDown={(e) => e.preventDefault()} onMouseDown={(e) => e.preventDefault()} onClick={() => {
+                          const e = tick(text, at);
+                          apply(e, true);
+                          if (e?.insert === "x" && allDone(text.slice(0, e.start) + e.insert + text.slice(e.end))) onDone();
+                        }}
                         style={{ right: 3 }}
                         className={`pointer-events-auto absolute top-1/2 grid size-3.25 -translate-y-1/2 cursor-pointer place-items-center rounded-[4px] border transition-colors ${it.done ? "border-(--tint) bg-(--tint) text-black" : "border-white/45 bg-[#1c1c1e] hover:border-white"}`}>
                         {it.done && <Icon name="check" size={10} />}

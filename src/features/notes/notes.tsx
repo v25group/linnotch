@@ -9,9 +9,10 @@ import { Round, SearchBox, Sure } from "../../components/controls";
 import { Now } from "../../components/dial";
 import { Icon } from "../../components/icons";
 import { ago, useNow } from "../../island/system";
-import { Kit } from "../../island/kit";
+import { Kit, KitCheers } from "../../island/kit";
 import { item, plain } from "./checklist";
 import { Editor, type EditorHandle } from "./editor";
+import { finished } from "../../island/companion";
 import { COLORS, tint, useMarks, type Color, type Mark } from "./marks";
 
 type Note = { path: string; name: string; text: string; modified: number; external: boolean };
@@ -29,6 +30,9 @@ const stamp = () => {
 };
 const firstLine = (text: string) => text.split("\n").map((l) => plain(l).trim()).find(Boolean)?.slice(0, 40) ?? "";
 const fileName = (path: string) => path.split(/[\\/]/).pop() ?? path;
+
+/** Checklists Kit already celebrated: unticking and ticking again is not another one. */
+const finishedLists = new Set<string>();
 
 export function NotesView({ open, onOpened }: { open: { path: string; nonce: number } | null; onOpened: () => void }) {
   const [list, setList] = useState<NoteInfo[] | null>(null);
@@ -240,11 +244,18 @@ export function NotesView({ open, onOpened }: { open: { path: string; nonce: num
           <div className="flex h-6 items-center gap-2">
             <Round icon="back" label="All notes" size={12} className="size-6 bg-white/8 text-white/70 hover:bg-white/14 hover:text-white" onClick={back} />
             <div className="min-w-0 flex-1 truncate text-[13px] font-semibold">{note.external ? fileName(note.path) : firstLine(text) || "New note"}</div>
+            <KitCheers />
             <div role="status" className={`max-w-52 shrink-0 truncate text-[11px] ${status === "error" ? "text-[#ff8a80]" : "text-white/40"}`}>
               {status === "error" ? `Couldn't save: ${problem}` : status === "saving" ? "Saving…" : `Saved · ${words} word${words === 1 ? "" : "s"}`}
             </div>
           </div>
           <Editor key={note.path} ref={area} text={text} plain={note.external} disabled={!note} background={tint(m.color, 16)}
+            onDone={() => {
+              if (finishedLists.has(note.path)) return;
+              finishedLists.add(note.path);
+              const got = finished("lists");
+              if (got) say(`Kit earned something to wear: ${got.label.toLowerCase()}`);
+            }}
             onChange={(t) => {
               dirty.current = true;
               setText(t);

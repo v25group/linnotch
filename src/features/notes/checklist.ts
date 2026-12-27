@@ -36,6 +36,12 @@ export function toggleList(text: string, from: number, to: number): Edit {
   return { start, end, insert };
 }
 
+/** A list of two or more items with every one ticked. */
+export function allDone(text: string) {
+  const items = text.split("\n").map(item).filter((it) => it !== null);
+  return items.length > 1 && items.every((it) => it.done);
+}
+
 /** Ticks or unticks the item that starts at `start`. */
 export function tick(text: string, start: number): Edit | null {
   const it = item(text.slice(start, lineEnd(text, start)));

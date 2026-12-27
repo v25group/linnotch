@@ -1,9 +1,12 @@
 // The look the Timer, System and Music tabs share: a header with section buttons, and a dial of lit
 // ticks on the left with controls on its right.
+import { useContext } from "react";
 import { motion } from "motion/react";
 import { useNow } from "../island/system";
 import { Icon, type IconName } from "./icons";
 import { useTip } from "./tooltip";
+import { Kit, MoodContext } from "../island/kit";
+import { useCompanion } from "../island/companion";
 
 export const atText = (at: number) => new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }).toUpperCase();
 
@@ -85,13 +88,18 @@ export function Panel({ dial, children }: { dial: React.ReactNode; children: Rea
   );
 }
 
-/** The day and the time, in the middle of the header. */
+/** Kit, the day and the time, in the middle of the header. */
 export function Now() {
   const now = new Date(useNow(1000));
+  const { clock } = useCompanion();
+  const kit = useContext(MoodContext);
   return (
-    <div className="min-w-0 truncate text-[11.5px] text-white/45 tabular-nums">
-      {now.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" })}
-      <span className="ml-1.5 font-semibold text-white/90">{atText(now.getTime())}</span>
+    <div className="flex min-w-0 items-center gap-2">
+      {clock && <Kit {...kit} size={18} />}
+      <div className="min-w-0 truncate text-[11.5px] text-white/45 tabular-nums">
+        {now.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" })}
+        <span className="ml-1.5 font-semibold text-white/90">{atText(now.getTime())}</span>
+      </div>
     </div>
   );
 }

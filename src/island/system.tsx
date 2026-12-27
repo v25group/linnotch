@@ -27,7 +27,7 @@ export type Flash =
   | { kind: "privacy"; what: "mic" | "camera"; app: string }
   | { kind: "notification"; note: StoredNote; more: number } // drawn by src/features/notifications/notifications.tsx
   | { kind: "event"; event: CalEvent }
-  | { kind: "timer"; title: string; subtitle: string; alarm?: boolean } // a timer, Pomodoro phase or alarm ended (src/features/timer/timer.tsx)
+  | { kind: "timer"; title: string; subtitle: string; alarm?: boolean; cheer?: boolean } // a timer, Pomodoro phase or alarm ended (src/features/timer/timer.tsx)
   | { kind: "focus"; app: string } // a focus session minimised an app; drawn by src/features/timer/timer.tsx
   | { kind: "mode"; name: string; icon: IconName; color: string; on: boolean } // src/features/controls/modes.tsx
   | { kind: "track" } // drawn by src/features/music/media.tsx
@@ -299,9 +299,12 @@ function Dot({ color }: { color: string }) {
 
 const pop = { initial: { opacity: 0, scale: 0.6 }, animate: { opacity: 1, scale: 1 }, exit: { opacity: 0, scale: 0.6 } };
 
-/** The resting notch: time and running tools on the left, status on the right. */
-/** Kit sleeps late at night when nothing's going on. */
-const isNight = (now: number) => ((h) => h >= 23 || h < 6)(new Date(now).getHours());
+/** What Kit shows: asleep late at night when nothing's going on, worried on a low battery. */
+export function faceOf(mood: Mood, battery: Battery | null, now: number): Mood {
+  const h = new Date(now).getHours();
+  if (mood === "idle" && (h >= 23 || h < 6)) return "sleep";
+  return battery && !battery.plugged && battery.percent <= 20 ? "worried" : mood;
+}
 
 /** The resting notch: Kit, plus a small chip only for what's going on right now (music bars, a
     timer, a conversion, a task, an event within the hour). Battery only when low or charging; the
@@ -325,10 +328,9 @@ export function Collapsed({ ref, mood, accent, battery, privacy, event, tools, c
   const soon = event && event.start - now <= 60 * 60_000 ? event : null;
   const charging = !!battery?.plugged && battery.percent < 100;
   const low = !!battery && !battery.plugged && battery.percent <= 20;
-  const face: Mood = mood === "idle" && isNight(now) ? "sleep" : low ? "worried" : mood;
   return (
     <div ref={ref} className="mx-auto flex h-8.5 w-max min-w-22 items-center justify-center gap-2.5 px-3.5 text-[12.5px] font-medium whitespace-nowrap tabular-nums">
-      <Kit mood={face} accent={accent} />
+      <Kit mood={faceOf(mood, battery, now)} accent={accent} />
       {modeChip}
       {bars}
       <ToolChip tools={tools} />
@@ -407,6 +409,19 @@ export function FlashRow({ icon, color, title, subtitle, right, pulse }: {
   );
 }
 
+/** A finished focus session: Kit celebrates beside the title. */
+function CheerRow({ title, subtitle }: { title: string; subtitle: string }) {
+  return (
+    <div className="flex h-15 items-center justify-center gap-3.5 px-5">
+      <Kit mood="happy" size={28} />
+      <div className="min-w-0">
+        <div className="truncate text-[13.5px] font-semibold">{title}</div>
+        <div className="truncate text-[11.5px] text-white/55">{subtitle}</div>
+      </div>
+    </div>
+  );
+}
+
 export function FlashView({ flash }: { flash: Flash }) {
   const color = flashColor(flash);
   switch (flash.kind) {
@@ -459,7 +474,7 @@ export function FlashView({ flash }: { flash: Flash }) {
           subtitle={[untilText(flash.event.start), flash.event.location].filter(Boolean).join(" · ")} />
       );
     case "timer":
-      return <FlashRow icon={flash.alarm ? "bell" : "timer"} color={color} pulse title={flash.title} subtitle={flash.subtitle} />;
+      return flash.cheer ? <CheerRow title={flash.title} subtitle={flash.subtitle} /> : <FlashRow icon={flash.alarm ? "bell" : "timer"} color={color} pulse title={flash.title} subtitle={flash.subtitle} />;
     case "notification":
     case "track":
     case "screenshot":

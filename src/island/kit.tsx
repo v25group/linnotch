@@ -1,11 +1,14 @@
 // Kit, the fox who lives in the resting notch (a baby fox is a "kit"). Drawn like the linnotch logo:
 // a flat head looking over its island, paws on the edge, and a tail behind it. Kit's mood says what's
 // going on instead of text, and when nothing is, Kit keeps busy with little things (looking around,
-// walking along the island, a yawn...).
+// walking along the island, a yawn...). A click makes Kit hop, stroking brings hearts, and Kit
+// celebrates what you finish and wears what you choose (companion.ts, outfit.ts).
 import { createContext, useContext, useEffect, useId, useRef, useState } from "react";
-import { motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { listen } from "@tauri-apps/api/event";
 import { load, save } from "../lib/storage";
+import { outfitOf, useCheering, useCompanion } from "./companion";
+import type { Outfit } from "./outfit";
 
 export type Mood = "idle" | "music" | "focus" | "sleep" | "worried" | "happy";
 type Activity = "rest" | "look" | "wander" | "wag" | "yawn" | "hop" | "tilt";
@@ -94,12 +97,113 @@ function Headphones({ color }: { color: string }) {
 }
 
 /** Something drifting up beside Kit: "z" while asleep, notes while listening. */
-function Floater({ children, delay = 0 }: { children: string; delay?: number }) {
+function Floater({ children, delay = 0, className = "right-0 text-white/65" }: { children: string; delay?: number; className?: string }) {
   return (
-    <motion.span className="pointer-events-none absolute -top-1.5 right-0 text-[9px] font-bold text-white/65"
+    <motion.span className={`pointer-events-none absolute -top-1.5 text-[9px] font-bold ${className}`} initial={{ opacity: 0 }}
       animate={{ opacity: [0, 1, 0], y: [2, -5, -9], x: [0, 2, 4] }} transition={{ duration: 2.4, delay, repeat: Infinity, ease: "easeOut" }}>
       {children}
     </motion.span>
+  );
+}
+
+const edge = { stroke: GAP, strokeWidth: 1.3, strokeLinejoin: "round" as const, paintOrder: "stroke" as const };
+
+/** What's worn on the head or the face; it moves with the head. */
+function OnHead({ outfit }: { outfit: Outfit | null }) {
+  switch (outfit) {
+    case "glasses": return (
+      <g fill="rgb(255 255 255 / 0.28)" stroke="#fff" strokeWidth={1.15}>
+        <circle cx={X - 4.2} cy={11.6} r={3.3} />
+        <circle cx={X + 4.2} cy={11.6} r={3.3} />
+        <path d={`M${X - 0.9} 11.2Q${X} 10.5 ${X + 0.9} 11.2`} fill="none" />
+      </g>
+    );
+    case "bow": return (
+      <g {...edge} fill="#ff5d95" transform="rotate(18 23 5.4)">
+        <path d="M23 5.4L18.6 2.7V8.1ZM23 5.4L27.4 2.7V8.1Z" />
+        <circle cx={23} cy={5.4} r={1.5} fill="#ff94b8" />
+      </g>
+    );
+    case "cap": return (
+      <g {...edge}>
+        <path d="M9.6 7.2C9.6 -1.4 23 -1.4 23 7.2Z" fill="#3b82f6" />
+        <path d="M15.6 5.4H25.6Q28.6 5.6 28.8 7.7H15.6Z" fill="#2563eb" />
+        <circle cx={X} cy={0.8} r={0.9} fill="#93c5fd" />
+      </g>
+    );
+    case "flower": return (
+      <g transform="translate(9.4 5.6)">
+        {[0, 72, 144, 216, 288].map((a) => <circle key={a} cx={0} cy={-2.3} r={1.75} fill="#fff" {...edge} transform={`rotate(${a})`} />)}
+        {[0, 72, 144, 216, 288].map((a) => <circle key={a} cx={0} cy={-2.3} r={1.75} fill="#fff" transform={`rotate(${a})`} />)}
+        <circle r={1.5} fill="#ffc53d" />
+      </g>
+    );
+    case "crown": return (
+      <g {...edge}>
+        <path d="M10.6 6.8L9.8 -0.8L13.4 2.4L16.3 -2.4L19.2 2.4L22.8 -0.8L22 6.8Z" fill="#ffcc33" />
+        <circle cx={X} cy={4.2} r={1.1} fill="#ff4d6d" stroke="none" />
+      </g>
+    );
+    case "santa": return (
+      <g {...edge}>
+        <path d="M9.6 5.6C11 -1.4 17.4 -4.6 26 -0.4C22.6 -0.2 22.4 2.6 23 5.6Z" fill="#e5383b" />
+        <rect x={8.4} y={4.2} width={15.8} height={3.6} rx={1.8} fill="#fff" />
+        <circle cx={26.2} cy={0.4} r={1.9} fill="#fff" />
+      </g>
+    );
+    case "party": return (
+      <g {...edge}>
+        <path d={`M${X} -2.6L21.2 7Q${X} 8.6 11.4 7Z`} fill="#8b5cf6" />
+        <path d="M14.5 1L18.6 2.4L19.7 4.6L13.2 3.6Z" fill="#fde047" stroke="none" />
+        <circle cx={X} cy={-2.4} r={1.5} fill="#ff7eb0" />
+      </g>
+    );
+    case "garland": return ( // a string of marigolds and jasmine
+      <g>
+        {Array.from({ length: 8 }, (_, i) => {
+          const t = (i / 7) * 2 - 1;
+          return <circle key={i} cx={X + t * 9} cy={5 + t * t * 2.4} r={i % 2 ? 1.6 : 1.95} fill={i % 2 ? "#fff" : "#ffc21a"} {...edge} strokeWidth={0.9} />;
+        })}
+      </g>
+    );
+    default: return null;
+  }
+}
+
+/** What's worn round the neck or stands on the island: in front of it, behind the paws. */
+function OnIsland({ outfit, still }: { outfit: Outfit | null; still: boolean }) {
+  if (outfit === "scarf") return (
+    <g {...edge} fill="#e5383b">
+      <path d="M16.6 18.4L15.6 25.4L20 25.8L20.4 18.4Z" />
+      <path d="M15.9 23.2L20.1 23.6" stroke="#ffd6d6" strokeWidth={1} />
+      <path d="M6.2 15.8Q16.3 19 26.4 15.8L26.6 18.4Q16.3 22 6 18.4Z" />
+    </g>
+  );
+  if (outfit === "lamp") return (
+    <g>
+      <motion.path d={`M${X} 13.6C18.6 16.4 18.3 19.4 ${X} 19.4C14.3 19.4 14 16.4 ${X} 13.6Z`} fill="#ffd21f" {...edge} strokeWidth={1}
+        style={{ originX: 0.5, originY: 1 }} {...(still ? {} : { animate: { scaleY: [1, 1.12, 0.94, 1.06, 1], scaleX: [1, 0.94, 1.05, 0.97, 1] }, transition: loop(1.1) })} />
+      <path d={`M11.6 19.2H21Q20.4 24.2 ${X} 24.2Q12.2 24.2 11.6 19.2Z`} fill="#b4451f" {...edge} />
+    </g>
+  );
+  return null;
+}
+
+const CONFETTI = ["#ffd21f", "#ff5d95", "#4fd18b", "#5ab8ff", "#b18cff", "#ffa04d"];
+/** Two bursts of paper around Kit. */
+function Confetti() {
+  return (
+    <span className="pointer-events-none absolute top-1/2 left-1/2" aria-hidden>
+      {Array.from({ length: 14 }, (_, i) => {
+        const angle = (i / 14) * Math.PI * 2, far = 20 + (i % 3) * 7;
+        const x = Math.cos(angle) * far * 1.5, y = Math.sin(angle) * far * 0.6;
+        return (
+          <motion.span key={i} className="absolute h-1 w-0.75 rounded-[1px]" style={{ background: CONFETTI[i % CONFETTI.length] }} initial={{ opacity: 0 }}
+            animate={{ x: [0, x, x * 1.1], y: [0, y - 5, y + 9], rotate: [0, 200, 400], opacity: [0, 1, 0] }}
+            transition={{ duration: 1.5, delay: (i % 4) * 0.06, repeat: 1, repeatDelay: 0.25, ease: "easeOut" }} />
+        );
+      })}
+    </span>
   );
 }
 
@@ -122,18 +226,69 @@ function headMotion(mood: Mood, activity: Activity) {
 
 /** The chosen look (Settings → Look), shared from App so every Kit on screen follows it. */
 export const SkinContext = createContext<Skin>("kit");
+/** How Kit is right now, for the Kit beside the clock: the same as in the resting notch. */
+export const MoodContext = createContext<{ mood: Mood; accent?: string }>({ mood: "idle" });
+
+/** Stroking: the cursor going over Kit this far, in px, within a second. */
+const STROKE = 45;
 
 /** Kit, drawn in the chosen look: the fox, or just its eyes. Use this everywhere; `Fox` and
-    `KitEyes` are for showing one look on purpose (the Look picker). */
-export function Kit(props: { mood: Mood; size?: number; accent?: string }) {
-  return useContext(SkinContext) === "eyes" ? <KitEyes {...props} /> : <Fox {...props} />;
+    `KitEyes` are for showing one look on purpose. A click or a stroke gets an answer, and Kit
+    celebrates when you finish something. */
+export function Kit({ mood, size, accent }: { mood: Mood; size?: number; accent?: string }) {
+  const eyes = useContext(SkinContext) === "eyes";
+  const still = useReducedMotion();
+  const outfit = outfitOf(useCompanion());
+  const cheering = useCheering();
+  const [hopping, hop] = usePulse(900);
+  const [petted, pet] = usePulse(1300);
+  const [awake, wake] = usePulse(5000); // a click wakes Kit up for a moment
+  const stroke = useRef({ at: 0, x: 0, y: 0, way: 0 });
+  const onPointerMove = (e: React.PointerEvent) => {
+    const s = stroke.current, now = Date.now();
+    if (now - s.at > 1000) Object.assign(s, { at: now, way: 0 });
+    else s.way += Math.hypot(e.clientX - s.x, e.clientY - s.y);
+    Object.assign(s, { x: e.clientX, y: e.clientY });
+    if (s.way < STROKE) return;
+    Object.assign(s, { at: now, way: 0 });
+    pet();
+  };
+  const glad = cheering || petted || hopping;
+  const shown: Mood = glad ? "happy" : awake && mood === "sleep" ? "idle" : mood;
+  return (
+    <span className="relative inline-grid shrink-0 cursor-pointer place-items-center" onPointerMove={onPointerMove} onClick={() => (hop(), wake())}>
+      <motion.span className="grid" animate={hopping && !still ? { y: [0, -4, 0, -1.5, 0] } : { y: 0 }} transition={{ duration: 0.55 }}>
+        {eyes ? <KitEyes mood={shown} size={size} accent={accent} /> : <Fox mood={shown} size={size} accent={accent} outfit={outfit} phones={mood === "music"} />}
+      </motion.span>
+      {petted && (still ? <span className="pointer-events-none absolute -top-1.5 right-0 text-[9px] text-[#ff7eb0]">♥</span>
+        : <><Floater className="right-0 text-[#ff7eb0]">♥</Floater><Floater delay={0.7} className="left-0 text-[#ff5d95]">♥</Floater></>)}
+      {cheering && !still && <Confetti />}
+    </span>
+  );
 }
 
-export function Fox({ mood, size = 25, accent = "#ff6b9a" }: { mood: Mood; size?: number; accent?: string }) {
-  const still = useReducedMotion();
+/** Kit coming to celebrate where there's no Kit otherwise. */
+export function KitCheers() {
+  return (
+    <AnimatePresence>
+      {useCheering() && (
+        <motion.span key="kit" className="grid shrink-0" initial={{ opacity: 0, scale: 0.4, y: 8 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.4, y: 8 }}
+          transition={{ type: "spring", stiffness: 420, damping: 20 }}>
+          <Kit mood="happy" size={22} />
+        </motion.span>
+      )}
+    </AnimatePresence>
+  );
+}
+
+/** `calm`: no little activities, for rows of Kits. */
+export function Fox({ mood, size = 25, accent = "#ff6b9a", outfit = null, phones = mood === "music", calm = false }: {
+  mood: Mood; size?: number; accent?: string; outfit?: Outfit | null; phones?: boolean; calm?: boolean;
+}) {
+  const still = !!useReducedMotion() || calm;
   const id = useId();
   const [activity, nonce] = useActivity(mood === "idle" && !still);
-  const blink = useBlink(mood === "idle" || mood === "worried");
+  const blink = useBlink(!calm && (mood === "idle" || mood === "worried"));
   const wagging = activity === "wag" || mood === "happy" || mood === "music";
   // Now and then an ear flicks, like a fox listening.
   const ear = still || mood !== "idle" ? {} : { animate: { rotate: [0, 0, -12, 0, 0] }, transition: { duration: 7, repeat: Infinity, times: [0, 0.8, 0.84, 0.9, 1] } };
@@ -176,11 +331,14 @@ export function Fox({ mood, size = 25, accent = "#ff6b9a" }: { mood: Mood; size?
             {activity === "yawn" && (
               <motion.ellipse cx={X} cy={14.8} rx={1.5} fill={GAP} initial={{ ry: 0 }} animate={{ ry: [0, 1.7, 1.7, 0] }} transition={{ duration: LENGTH.yawn }} />
             )}
-            {mood === "music" && <Headphones color={accent} />}
+            {/* Headphones take the place of a hat; glasses fit under them. */}
+            {(!phones || outfit === "glasses") && <OnHead outfit={outfit} />}
+            {phones && <Headphones color={accent} />}
           </motion.g>
         </motion.g>
         <rect x={2} y={18.4} width={28.6} height={9.4} rx={4.7} fill={light} stroke={GAP} strokeWidth={2} paintOrder="stroke" />
         <motion.g {...walk}>
+          <OnIsland outfit={outfit} still={still} />
           {[X - 6.8, X + 6.8].map((x) => <rect key={x} x={x - 2.2} y={16.8} width={4.4} height={5.2} rx={2.2} fill={fur} stroke={GAP} strokeWidth={2} paintOrder="stroke" />)}
         </motion.g>
       </svg>

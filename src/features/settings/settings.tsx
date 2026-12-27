@@ -1,5 +1,5 @@
 // The Settings tab: General (starting, hiding, what it opens on, updates from src-tauri/src/update.rs),
-// Look (look.tsx), Tabs (tabs.tsx) and the keyboard shortcuts.
+// Look (look.tsx), Kit (kit.tsx), Tabs (tabs.tsx) and the keyboard shortcuts.
 // Updates install on their own by default, but only while the island is idle; the new version
 // says "Update completed" when it starts.
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -13,6 +13,8 @@ import { useTip } from "../../components/tooltip";
 import { load, save } from "../../lib/storage";
 import { ShortcutsView } from "./shortcuts";
 import { LookPane, type Look } from "./look";
+import { KitPane } from "./kit";
+import { useCompanion } from "../../island/companion";
 import { OpensOnCard, TabsPanel, type DockTabs, type HoverTab } from "./tabs";
 import logo from "../../assets/linnotch.png";
 import type { Tucked } from "../../island/hide";
@@ -199,10 +201,11 @@ function GeneralPane({ updater, tuck, tabs }: { updater: Updater; tuck: Tucked; 
   );
 }
 
-type Pane = "general" | "look" | "tabs" | "shortcuts";
+type Pane = "general" | "look" | "kit" | "tabs" | "shortcuts";
 const PANES: { id: Pane; label: string; icon: IconName }[] = [
   { id: "general", label: "General", icon: "settings" },
   { id: "look", label: "Look", icon: "colour" },
+  { id: "kit", label: "Kit", icon: "paw" },
   { id: "tabs", label: "Tabs", icon: "tabs" },
   { id: "shortcuts", label: "Shortcuts", icon: "keyboard" },
 ];
@@ -211,15 +214,17 @@ export function SettingsView({ updater, skin, look, tuck, tabs, onOpenTab }: {
   updater: Updater; skin: ReturnType<typeof useSkin>; look: Look; tuck: Tucked; tabs: DockTabs; onOpenTab: (id: HoverTab) => void;
 }) {
   const [pane, setPane] = useState<Pane>("general");
+  const { fresh } = useCompanion();
   return (
     <div className="flex flex-col gap-2.5 px-1">
       <div className="flex h-6 items-center justify-between gap-2">
         <div className="text-[13px] font-semibold">{pane === "general" ? "Settings" : PANES.find((p) => p.id === pane)!.label}</div>
         <Now />
-        <Sections id="settings-pane" items={PANES} value={pane} onPick={setPane} counts={{ general: updater.status.kind === "available" ? 1 : 0 }} />
+        <Sections id="settings-pane" items={PANES} value={pane} onPick={setPane} counts={{ general: updater.status.kind === "available" ? 1 : 0, kit: fresh ? 1 : 0 }} />
       </div>
       {pane === "general" ? <GeneralPane updater={updater} tuck={tuck} tabs={tabs} />
-        : pane === "look" ? <LookPane look={look} skin={skin} />
+        : pane === "look" ? <LookPane look={look} />
+        : pane === "kit" ? <KitPane skin={skin} />
         : pane === "tabs" ? <TabsPanel tabs={tabs} onOpen={onOpenTab} /> : <ShortcutsView />}
     </div>
   );
