@@ -89,7 +89,7 @@ fn hash<T: Hash + ?Sized>(v: &T) -> u64 {
     h.finish()
 }
 
-fn encode_png(width: usize, height: usize, rgba: &[u8]) -> Option<Vec<u8>> {
+pub fn encode_png(width: usize, height: usize, rgba: &[u8]) -> Option<Vec<u8>> {
     let mut out = vec![];
     {
         let mut enc = png::Encoder::new(&mut out, width as u32, height as u32);
@@ -361,7 +361,7 @@ pub(crate) fn set_image(width: usize, height: usize, rgba: Vec<u8>) -> Result<()
 
 /// Puts text on the clipboard. `private` marks it the way password managers do, so neither this
 /// history, Windows' own (Win+V) nor its cloud sync keeps it.
-fn set_text(text: String, private: bool) -> Result<(), String> {
+pub fn set_text(text: String, private: bool) -> Result<(), String> {
     use arboard::SetExtWindows;
     let mut cb = arboard::Clipboard::new().map_err(|e| e.to_string())?;
     let set = if private { cb.set().exclude_from_monitoring() } else { cb.set() };

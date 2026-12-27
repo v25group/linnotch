@@ -65,6 +65,55 @@ pub fn cursor() -> Option<(i32, i32)> {
     unsafe { windows::Win32::UI::WindowsAndMessaging::GetCursorPos(&mut p) }.ok().map(|_| (p.x, p.y))
 }
 
+/// The monitor the mouse is on (left, top, right, bottom) and where the mouse is, in physical px.
+pub fn screen_under_mouse() -> Option<([i32; 4], (i32, i32))> {
+    use windows::Win32::Foundation::POINT;
+    use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint};
+    let (x, y) = cursor()?;
+    let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+    let r = unsafe { GetMonitorInfoW(MonitorFromPoint(POINT { x, y }, MONITOR_DEFAULTTONEAREST), &mut info).as_bool().then_some(info.rcMonitor) }?;
+    Some(([r.left, r.top, r.right, r.bottom], (x, y)))
+}
+
+/// A picture of part of the screen: width, height and its pixels as RGBA.
+pub fn photograph([left, top, right, bottom]: [i32; 4]) -> Option<(usize, usize, Vec<u8>)> {
+    use windows::Win32::Graphics::Gdi::{BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, DIB_RGB_COLORS, DeleteDC, DeleteObject, GetDC, GetDIBits, ReleaseDC, SRCCOPY, SelectObject};
+    let (w, h) = (right - left, bottom - top);
+    if w <= 0 || h <= 0 {
+        return None;
+    }
+    let mut px = vec![0u8; w as usize * h as usize * 4];
+    let ok = unsafe {
+        let screen = GetDC(None);
+        let memory = CreateCompatibleDC(Some(screen));
+        let bitmap = CreateCompatibleBitmap(screen, w, h);
+        let before = SelectObject(memory, bitmap.into());
+        let copied = BitBlt(memory, 0, 0, w, h, Some(screen), left, top, SRCCOPY).is_ok();
+        SelectObject(memory, before); // GetDIBits wants it out of the DC
+        let mut info = BITMAPINFO {
+            // A negative height: the first row is the top one.
+            bmiHeader: BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: w, biHeight: -h, biPlanes: 1, biBitCount: 32, biCompression: BI_RGB.0, ..Default::default() },
+            ..Default::default()
+        };
+        let rows = GetDIBits(memory, bitmap, 0, h as u32, Some(px.as_mut_ptr().cast()), &mut info, DIB_RGB_COLORS);
+        let _ = DeleteObject(bitmap.into());
+        let _ = DeleteDC(memory);
+        ReleaseDC(None, screen);
+        copied && rows == h
+    };
+    for p in px.chunks_exact_mut(4) {
+        p.swap(0, 2);
+        p[3] = 255;
+    }
+    ok.then_some((w as usize, h as usize, px))
+}
+
+/// Whether Escape is held right now, whichever window has focus.
+pub fn escape_held() -> bool {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_ESCAPE};
+    (unsafe { GetAsyncKeyState(VK_ESCAPE.0 as i32) }) < 0
+}
+
 /// Moves a window without touching its size, its place among the others or the focus.
 pub fn move_window(hwnd: isize, x: i32, y: i32) {
     use windows::Win32::UI::WindowsAndMessaging::{SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOOWNERZORDER, SWP_NOSIZE, SWP_NOZORDER, SetWindowPos};

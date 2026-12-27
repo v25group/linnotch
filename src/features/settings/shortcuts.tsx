@@ -13,6 +13,8 @@ export const SHORTCUTS = [
   { key: "S", action: "Screenshots" },
   { key: "D", action: "Developer" },
   { key: "M", action: "Mute / unmute microphone" },
+  { key: "X", action: "Copy text on the screen" },
+  { key: "P", action: "Pick a colour" },
 ];
 
 function Key({ children, wide }: { children: React.ReactNode; wide?: boolean }) {

@@ -12,7 +12,7 @@ import { BEND, Bend, EDGE, IslandMenu, menuBox, useTucked, type MenuAt, type Men
 import { useRadio } from "./features/music/radio";
 import { MusicView, usePlaylists, useRecents, type MusicSection } from "./features/music/view";
 import { CONVERT, ConvertView, ISLAND_NOTES, ISLAND_PLAYER, OpenWithView, appAt, looksLikeFile, useOpenWith, withIslandPlayer } from "./features/files/openwith";
-import { COLOR, Collapsed, FlashView, chime, faceOf, flashColor, useSystem, type Flash } from "./island/system";
+import { COLOR, Collapsed, FlashView, chime, faceOf, flashColor, useSystem, type Flash, type Tool } from "./island/system";
 import { FocusFlash, useTools, type Ding } from "./features/timer/timer";
 import { TimerView } from "./features/timer/view";
 import { SystemView } from "./features/system/system";
@@ -271,7 +271,7 @@ function FormatBox({ preset: p, index: i, accent, onPick }: { preset: Preset; in
 /** The pop-ups that show even while the notch is hidden: something rings, waits for an answer, went
     wrong, or explains what linnotch just did. */
 const needsYou = (f: Flash) =>
-  f.kind === "timer" || f.kind === "event" || f.kind === "focus" || f.kind === "opened" || f.kind === "mic" || (f.kind === "power" && f.low) || (f.kind === "dev" && !!f.dev.waiting);
+  f.kind === "timer" || f.kind === "event" || f.kind === "focus" || f.kind === "opened" || f.kind === "mic" || f.kind === "grab" || (f.kind === "power" && f.low) || (f.kind === "dev" && !!f.dev.waiting);
 
 const EAR = 10;
 
@@ -479,6 +479,13 @@ export default function App() {
   }, [forced, over]);
 
   const closeMenu = useCallback(() => setMenu(null), []);
+  // The screen tools: the island gets out of the way, and says what was copied afterwards.
+  const grab = useCallback((what: Tool) => {
+    setForced(false);
+    setOpened(false);
+    setHeld(null);
+    invoke("grab_start", { kind: what }).catch((e) => show({ kind: "grab", what, text: "", error: String(e) }));
+  }, [show]);
   const onShortcut = useRef((_: string) => {});
   onShortcut.current = (action) => {
     // The same shortcut again closes what it opened.
@@ -500,6 +507,7 @@ export default function App() {
     else if (action === "radio") open("music", "radio");
     else if (action === "clipboard") open("clipboard");
     else if (action === "shelf") open("shelf");
+    else if (action === "text" || action === "colour") grab(action);
     else if (action === "dev" && devTab.on) open("dev");
   };
   // CPU/RAM only while you're looking at them or something heavy is running.
@@ -518,6 +526,7 @@ export default function App() {
       listen<boolean>("over", (e) => setOver(e.payload)),
       listen<[number, number]>("cursor", ({ payload: [x, y] }) => setNear((was) => isNear.current(x, y, was))),
       listen<string>("shortcut", (e) => onShortcut.current(e.payload)),
+      listen<{ what: Tool; text: string; error: string | null }>("grabbed", (e) => show({ kind: "grab", ...e.payload })),
       listen<boolean>("hidden", (e) => setHidden(e.payload)),
       listen<number>("progress", (e) => setStage((s) => (s.kind === "converting" ? { ...s, progress: e.payload } : s))),
       listen<boolean>("shift", (e) => setShift(e.payload)),
@@ -695,7 +704,7 @@ export default function App() {
       {/* The notch hangs from the top edge of the screen: square top, rounded bottom, curved ears. */}
       <motion.div className="relative" style={{ transformOrigin: "50% 0%" }} initial={false}
         animate={{ opacity: hidden ? 0 : 1, scaleX: view === "tucked" ? 0.7 : 1, scaleY: view === "tucked" ? 0 : 1 }}
-        transition={{ scaleX: spring, scaleY: spring }}>
+        transition={{ scaleX: spring, scaleY: spring, opacity: { duration: 0.12 } }}>
         <Ear side="left" />
         <Ear side="right" />
       <motion.div
@@ -762,7 +771,7 @@ export default function App() {
                     {tab === "controls" && <ControlsView awake={awake} dnd={dnd} onDnd={toggleDnd} micUsers={privacy.mic} modes={modes} />}
                     {tab === "clipboard" && <ClipboardView clips={clips} />}
                     {tab === "notifications" && <NotificationsView store={notes} dnd={dnd} onDnd={toggleDnd} />}
-                    {tab === "shelf" && <ShelfView shots={shots} task={shotTask} onTaskDone={shotTaskDone} onEditing={onEditing} />}
+                    {tab === "shelf" && <ShelfView shots={shots} task={shotTask} onTaskDone={shotTaskDone} onEditing={onEditing} onGrab={grab} />}
                     {tab === "pins" && <PinsView pins={pins} />}
                     {tab === "notes" && <NotesView open={noteToOpen} onOpened={() => setNoteToOpen(null)} />}
                     {tab === "dev" && <DevView dev={dev} github={github} meters={meters} />}

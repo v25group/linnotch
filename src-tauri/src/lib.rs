@@ -12,6 +12,8 @@ mod fetch;
 mod ffmpeg;
 #[cfg(windows)]
 mod focus;
+#[cfg(windows)]
+mod grab;
 mod library;
 #[cfg(windows)]
 mod notes;
@@ -161,7 +163,7 @@ fn watch(window: WebviewWindow, hwnd: isize, mut origin: PhysicalPosition<i32>, 
                 platform::set_click_through(hwnd, click_through); // tao may drop it when moving
             }
         }
-        let now_hidden = platform::fullscreen_app_running();
+        let now_hidden = platform::fullscreen_app_running() || grab::ACTIVE.load(std::sync::atomic::Ordering::Relaxed);
         #[cfg(windows)]
         pet::HIDDEN.store(now_hidden, std::sync::atomic::Ordering::Relaxed);
         let cursor = window
@@ -274,6 +276,8 @@ const SHORTCUTS: &[(Code, &str)] = &[
     (Code::KeyS, "shelf"),
     (Code::KeyD, "dev"),
     (Code::KeyM, "mic"),
+    (Code::KeyX, "text"), // X for extract: Ctrl+Alt+E types € on many keyboards, G is often taken (NVIDIA overlay...)
+    (Code::KeyP, "colour"),
 ];
 
 /// Where people report problems and ideas (the repo takes issues, not pull requests).
@@ -407,7 +411,7 @@ pub fn run() {
             downloads::open_download, openwith::apps_for, openwith::open_with, radio::radio_watch, radio::radio_stop,
             dev::focus_window, dev::ports, dev::stop_port, dev::open_url, dev::meters, dev::github, dev::dev_setup, dev::install_cli, dev::connect_claude, clipboard::clipboard_write,
             dev::answer_ask, dev::free_port, dev::containers, dev::stop_container, dev::shell_watch, notes::notes_list, notes::note_read, notes::note_write, notes::note_new, notes::note_import, notes::note_delete, notes::note_open, update::update_check, update::update_install,
-            focus::focus_apps, focus::focus_app, focus::focus_set, focus::focus_clear, pins::pin_info, pins::pin_open, pins::tray_copy, controls::controls_now, controls::volume_set, controls::volume_mute, controls::mic_mute, controls::brightness_set, controls::output_set, controls::awake_now, controls::awake_set, controls::power, startup_get, startup_set, quit, pet::pet_set, pet::pet_now, pet::pet_press, pet::pet_menu, pet::pet_mood, pet::pet_cheer, stats::system_now, stats::system_about])
+            focus::focus_apps, focus::focus_app, focus::focus_set, focus::focus_clear, pins::pin_info, pins::pin_open, pins::tray_copy, controls::controls_now, controls::volume_set, controls::volume_mute, controls::mic_mute, controls::brightness_set, controls::output_set, controls::awake_now, controls::awake_set, controls::power, startup_get, startup_set, quit, pet::pet_set, pet::pet_now, pet::pet_press, pet::pet_menu, pet::pet_mood, pet::pet_cheer, grab::grab_start, grab::grab_shot, grab::grab_ready, grab::grab_cancel, grab::grab_done, stats::system_now, stats::system_about])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

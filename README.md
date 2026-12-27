@@ -24,7 +24,7 @@ Made by [V25Group](https://www.v25group.com/) (Venticinque Aeyon Groupe).
 | **Tray** | Files and folders you dropped on the notch. Drag one, or all of them, out into any app, or copy them to paste. The originals stay where they are. |
 | **Quick note** | Notes that save as you type, as cards you can search, colour and pin, with checklists. They're plain text files. Ctrl+S saves now, Ctrl+N starts a new note. The same files open in Notepad. |
 | **Notifications** | Your notifications of the last 3 days by app, with a search, Do Not Disturb, and muting an app for a while or for good. One-time codes (OTP) can be copied in one click. Move onto a pop-up to see the last messages of that chat, open its app, mute or dismiss it. |
-| **Screenshots** | Recent screenshots with a big preview: drag one into any app, copy it, get the text out of it (read on your PC, in the languages Windows has), or edit it: crop, draw, arrows, boxes, and hiding private parts. The original is kept. |
+| **Screenshots** | Recent screenshots with a big preview: drag one into any app, copy it, get the text out of it (read on your PC, in the languages Windows has), or edit it: crop, draw, arrows, boxes, and hiding private parts. The original is kept. Also: copy the text in any part of the screen, or pick a colour from it. |
 | **Bookshelf** | Apps, folders and files you pin, opened in one click. Hidden at first: add it in Settings → Tabs. |
 | **Developer** | See below. Off on a new install: turn it on in Settings → Tabs. |
 | **Settings** | **General**: start with Windows, hide the notch, which tab the island opens on, and updates (install now, or automatically). **Kit**: the fox or just its eyes, what Kit wears or which eyes and glow (some of it earned), special days, and letting Kit out to walk along your taskbar. **Look**: the size of the resting notch, and a colour. **Tabs**: drag them into your own order, choose which ones the dock shows (at least 4), or open a hidden one. **Shortcuts**: every keyboard shortcut. |
@@ -57,6 +57,8 @@ Hold **Ctrl + Alt**, then:
 | B | Previous song | S | Screenshots |
 | I | Open / close the island | D | Developer |
 | L | Songs | F | Radio (FM) |
+| X | Copy text on the screen | P | Pick a colour |
+| M | Mute / unmute the microphone | | |
 
 If another app already uses one of these, linnotch skips that one and the rest still work.
 

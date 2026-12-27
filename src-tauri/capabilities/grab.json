@@ -1,0 +1,9 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "grab",
+  "description": "The frozen screen of the screen tools: only linnotch's own commands",
+  "windows": [
+    "grab"
+  ],
+  "permissions": []
+}

@@ -8,7 +8,8 @@ import { motion } from "motion/react";
 import { Round, Sure } from "../../components/controls";
 import { Now } from "../../components/dial";
 import { Icon, type IconName } from "../../components/icons";
-import { ago, useNow } from "../../island/system";
+import { useTip } from "../../components/tooltip";
+import { ago, useNow, type Tool } from "../../island/system";
 import { Kit } from "../../island/kit";
 import { ShotEditor } from "./edit";
 
@@ -79,6 +80,14 @@ function Pill({ icon, children, onClick, main }: { icon: IconName; children: Rea
   );
 }
 
+function Small({ icon, label, onClick }: { icon: IconName; label: string; onClick: () => void }) {
+  return (
+    <button onClick={onClick} aria-label={label.split("\n")[0]} {...useTip(label)} className="grid h-6 w-7.5 place-items-center rounded-full bg-white/8 text-white/65 hover:bg-white/14 hover:text-white">
+      <Icon name={icon} size={13} />
+    </button>
+  );
+}
+
 function CopyPill({ shot, main }: { shot: Shot; main?: boolean }) {
   const [state, setState] = useState<"Copied" | "Couldn't copy" | null>(null);
   useEffect(() => {
@@ -141,10 +150,11 @@ function Preview({ shot, now }: { shot: Shot; now: number }) {
   );
 }
 
-export function ShelfView({ shots, task, onTaskDone, onEditing }: {
+export function ShelfView({ shots, task, onTaskDone, onEditing, onGrab }: {
   shots: Shot[]; task: ShotTask | null; onTaskDone: () => void;
   /** Keeps the island open while a picture is being edited, wherever the mouse goes. */
   onEditing: (on: boolean) => void;
+  onGrab: (tool: Tool) => void;
 }) {
   const now = useNow(30_000);
   const row = useRef<HTMLDivElement>(null);
@@ -180,16 +190,22 @@ export function ShelfView({ shots, task, onTaskDone, onEditing }: {
         <div className="text-[13px] font-semibold">{mode === "text" ? "Text in the picture" : "Screenshots"}</div>
         <div className="flex min-w-0 flex-1 justify-center"><Now /></div>
         {mode === "view" && shot && (
-          <button onClick={() => revealShot(shot)} className="flex h-6 items-center gap-1.5 rounded-full bg-white/8 px-2.5 text-[11px] font-medium text-white/60 hover:bg-white/14 hover:text-white">
-            <Icon name="folder" size={12} />Folder
-          </button>
+          <div className="flex gap-1">
+            <Small icon="scanText" label={"Copy text from the screen\nCtrl+Alt+X"} onClick={() => onGrab("text")} />
+            <Small icon="picker" label={"Pick a colour from the screen\nCtrl+Alt+P"} onClick={() => onGrab("colour")} />
+            <Small icon="folder" label="Show in folder" onClick={() => revealShot(shot)} />
+          </div>
         )}
       </div>
       {!shot ? (
-        <div className="flex h-24 flex-col items-center justify-center gap-1 text-center text-[12.5px] text-white/50">
+        <div className="flex h-34 flex-col items-center justify-center gap-1 text-center text-[12.5px] text-white/50">
           <Kit mood="idle" size={26} />
           <div>No screenshots yet.</div>
           <div className="text-[11.5px] text-white/35">Press Win+Shift+S or Win+PrtScn and they land here.</div>
+          <div className="mt-2 flex gap-1.5">
+            <Pill icon="scanText" onClick={() => onGrab("text")}>Copy text from the screen</Pill>
+            <Pill icon="picker" onClick={() => onGrab("colour")}>Pick a colour</Pill>
+          </div>
         </div>
       ) : mode === "text" ? <TextView key={shot.path} shot={shot} onBack={() => setMode("view")} /> : (
         <>

@@ -18,6 +18,9 @@ type Device = { name: string; battery: number | null };
 type CalEvent = { title: string; start: number; location: string };
 
 /** A short-lived view that opens the notch for a moment, e.g. after the volume changes. */
+/** A screen tool: copying text from any part of the screen, or a colour. */
+export type Tool = "text" | "colour";
+
 export type Flash =
   | { kind: "power"; battery: Battery; low: boolean }
   | { kind: "volume"; volume: Volume }
@@ -33,12 +36,13 @@ export type Flash =
   | { kind: "track" } // drawn by src/features/music/media.tsx
   | { kind: "opened"; app: string; error?: string }
   | { kind: "screenshot"; path: string; at: number } // drawn by src/features/screenshots/shelf.tsx
+  | { kind: "grab"; what: Tool; text: string; error?: string | null } // the screen tools (src/features/screenshots/grab.tsx)
   | { kind: "download"; path: string; name: string; size: number } // drawn by src/features/downloads/downloads.tsx
   | { kind: "dev"; dev: DevFlash } // drawn by src/features/developer/dev.tsx
   | { kind: "update"; version: string }; // drawn by src/features/settings/settings.tsx
 
 const FLASH_MS: Record<Flash["kind"], number> = {
-  power: 2600, volume: 1500, brightness: 1500, bluetooth: 3000, privacy: 3000, mic: 1800, mode: 2200, notification: 5000, event: 6000, timer: 8000, focus: 3000, track: 3000, opened: 2200, screenshot: 5000, download: 5000, dev: 6000, update: 6000,
+  power: 2600, volume: 1500, brightness: 1500, bluetooth: 3000, privacy: 3000, mic: 1800, mode: 2200, notification: 5000, event: 6000, timer: 8000, focus: 3000, track: 3000, opened: 2200, screenshot: 5000, grab: 3200, download: 5000, dev: 6000, update: 6000,
 };
 
 /** Long enough to read: a longer message stays longer, a one-time code longest. */
@@ -464,6 +468,14 @@ export function FlashView({ flash }: { flash: Flash }) {
     case "mic":
       return <FlashRow icon={flash.muted ? "micOff" : "mic"} color={color} title={flash.error ? "Microphone not changed" : flash.muted ? "Microphone muted" : "Microphone on"}
         subtitle={flash.error ?? (flash.muted ? "No app can hear you" : "Apps can hear you")} />;
+    case "grab": {
+      const icon: IconName = flash.what === "text" ? "scanText" : "picker";
+      if (flash.error) return <FlashRow icon="alert" color={COLOR.low} title={flash.what === "text" ? "Couldn't copy the text" : "Couldn't pick a colour"} subtitle={flash.error} />;
+      if (!flash.text.trim()) return <FlashRow icon={icon} color={COLOR.white} title="No text found there" subtitle="Nothing was copied" />;
+      if (flash.what === "text") return <FlashRow icon={icon} color={COLOR.charge} title="Text copied" subtitle={flash.text.slice(0, 200).replace(/\s+/g, " ")} />;
+      return <FlashRow icon={icon} color={COLOR.white} title={flash.text} subtitle="Colour copied"
+        right={<span className="mr-1.5 h-8 w-12 rounded-xl ring-1 ring-white/30" style={{ background: flash.text }} />} />;
+    }
     case "mode":
       return <FlashRow icon={flash.icon} color={color} title={`${flash.name} is ${flash.on ? "on" : "off"}`} subtitle={flash.on ? undefined : "Things are back as they were"} />;
     case "privacy":

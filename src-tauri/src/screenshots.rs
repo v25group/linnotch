@@ -115,7 +115,7 @@ pub fn screenshot_open(app: AppHandle, path: String) -> Result<(), String> {
 }
 
 /// Reads the text in a picture, line by line, with the languages Windows has.
-fn text_in(bytes: &[u8]) -> Result<String, String> {
+pub fn text_in(bytes: &[u8]) -> Result<String, String> {
     let failed = |e: windows::core::Error| format!("Couldn't read the text: {}", e.message());
     // No engine: none of the user's languages comes with text recognition.
     let engine = OcrEngine::TryCreateFromUserProfileLanguages().map_err(|_| "Windows can't read text in your language yet. Add English in Windows Settings → Language.")?;
