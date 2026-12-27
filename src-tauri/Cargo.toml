@@ -1,6 +1,6 @@
 [package]
 name = "linnotch"
-version = "1.2.0"
+version = "1.2.1"
 description = "linnotch: a Dynamic Island for Windows"
 authors = ["V25Group (Venticinque Aeyon Groupe)"]
 license = "MIT"

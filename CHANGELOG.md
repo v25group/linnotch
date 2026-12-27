@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 1.2.1
+
+A small fix.
 
 - **The tray icon looks like the logo:** the fox with its smile and paws, drawn sharp for your screen's scaling, instead of a very simple version of it.
 

@@ -64,7 +64,7 @@ If another app already uses one of these, linnotch skips that one and the rest s
 
 ## Install
 
-1. Download **`linnotch-1.2.0-setup.exe`** from [Releases](https://github.com/v25group/linnotch/releases).
+1. Download **`linnotch-1.2.1-setup.exe`** from [Releases](https://github.com/v25group/linnotch/releases).
 2. Run it. It installs for your user only, with no admin rights needed.
 3. **Windows SmartScreen** may say "Windows protected your PC", because linnotch isn't code-signed yet. Click **More info → Run anyway**.
 

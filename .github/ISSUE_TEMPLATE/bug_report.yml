@@ -12,7 +12,7 @@ body:
     attributes:
       label: linnotch version
       description: The first line of the tray icon's menu.
-      placeholder: 1.2.0
+      placeholder: 1.2.1
     validations:
       required: true
   - type: dropdown
