@@ -359,7 +359,7 @@ export default function App() {
   const ring = useRef(() => {});
   const onTimerDone = useCallback((d: Ding) => {
     const got = d.cheer && finished("focus");
-    show({ kind: "timer", ...d, ...(got && { subtitle: `Kit earned something to wear: ${got.label.toLowerCase()}` }) });
+    show({ kind: "timer", ...d, ...(got && { subtitle: got }) });
     chime();
     if (d.ring) ring.current();
   }, [show]);

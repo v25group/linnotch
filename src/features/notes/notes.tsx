@@ -254,7 +254,7 @@ export function NotesView({ open, onOpened }: { open: { path: string; nonce: num
               if (finishedLists.has(note.path)) return;
               finishedLists.add(note.path);
               const got = finished("lists");
-              if (got) say(`Kit earned something to wear: ${got.label.toLowerCase()}`);
+              if (got) say(got);
             }}
             onChange={(t) => {
               dirty.current = true;

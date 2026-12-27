@@ -9,8 +9,9 @@ export type Outfit = Wear | Festive;
 export type Count = "focus" | "lists";
 export type Counts = Record<Count, number>;
 
-/** `needs`: how many finished focus sessions or checklists it takes. */
-export const WARDROBE: { id: Wear; label: string; needs?: { of: Count; count: number } }[] = [
+/** How many finished focus sessions or checklists it takes. */
+export type Needs = { of: Count; count: number };
+export const WARDROBE: { id: Wear; label: string; needs?: Needs }[] = [
   { id: "scarf", label: "Scarf" },
   { id: "glasses", label: "Glasses" },
   { id: "bow", label: "Bow" },
@@ -19,13 +20,22 @@ export const WARDROBE: { id: Wear; label: string; needs?: { of: Count; count: nu
   { id: "crown", label: "Crown", needs: { of: "focus", count: 50 } },
 ];
 
-export const has = (id: Wear, counts: Counts) => {
-  const needs = WARDROBE.find((w) => w.id === id)?.needs;
-  return !needs || counts[needs.of] >= needs.count;
-};
+/** The Eyes look has its own things: different eyes. */
+export type EyeStyle = "round" | "cat" | "robot" | "sleepy" | "star" | "heart";
+export const EYES: { id: EyeStyle; label: string; needs?: Needs }[] = [
+  { id: "round", label: "Round" },
+  { id: "cat", label: "Cat" },
+  { id: "robot", label: "Robot" },
+  { id: "sleepy", label: "Sleepy" },
+  { id: "star", label: "Star", needs: { of: "focus", count: 10 } },
+  { id: "heart", label: "Heart", needs: { of: "lists", count: 5 } },
+];
 
+export const has = ({ needs }: { needs?: Needs }, counts: Counts) => !needs || counts[needs.of] >= needs.count;
+/** The one with this id, if there is one and it's earned. */
+export const owned = <T extends { id: string; needs?: Needs }>(list: T[], id: unknown, counts: Counts) => list.find((x) => x.id === id && has(x, counts)) ?? null;
 /** What reaching these counts has just earned. */
-export const earned = (before: Counts, now: Counts) => WARDROBE.find((w) => !has(w.id, before) && has(w.id, now)) ?? null;
+export const earned = <T extends { needs?: Needs }>(list: T[], before: Counts, now: Counts) => list.find((x) => !has(x, before) && has(x, now)) ?? null;
 
 /** Diwali as "month-day": the evening of the Kartik new moon. It moves, so the years are listed; in
     Tamil Nadu it's often kept the day before. */

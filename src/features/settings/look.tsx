@@ -43,21 +43,18 @@ export function Choice({ label, hint, on, onClick }: { label: string; hint?: str
   );
 }
 
-function Swatch({ tint, on, onClick }: { tint: Tint; on: boolean; onClick: () => void }) {
+export function Swatch({ label, color, on, onClick }: { label: string; color: string; on: boolean; onClick: () => void }) {
   return (
-    <button onClick={onClick} aria-label={cap(tint)} aria-pressed={on} {...useTip(cap(tint))} className="grid size-7 place-items-center rounded-full">
-      <span className="size-5 rounded-full transition-shadow" style={{ background: TINTS[tint], boxShadow: on ? "0 0 0 2.5px #121212, 0 0 0 4.5px #fff" : undefined }} />
+    <button onClick={onClick} aria-label={label} aria-pressed={on} {...useTip(label)} className="grid size-7 place-items-center rounded-full">
+      <span className="size-5 rounded-full transition-shadow" style={{ background: color, boxShadow: on ? "0 0 0 2.5px #121212, 0 0 0 4.5px #fff" : undefined }} />
     </button>
   );
 }
 
-export function Row({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
+export function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div role="group" aria-label={label} className="flex h-11 shrink-0 items-center gap-1.5 rounded-2xl bg-white/5 pr-2 pl-3.5">
-      <div className="min-w-0 flex-1 truncate text-[12.5px] font-medium">
-        {label}
-        {hint && <span className="ml-2 text-[11px] font-normal text-white/40">{hint}</span>}
-      </div>
+    <div role="group" aria-label={label} className="flex h-11 items-center gap-1.5 rounded-2xl bg-white/5 pr-2 pl-3.5">
+      <div className="min-w-0 flex-1 text-[12.5px] font-medium">{label}</div>
       {children}
     </div>
   );
@@ -77,7 +74,7 @@ export function LookPane({ look }: { look: Look }) {
         {(Object.keys(SIZES) as Size[]).map((s) => <Choice key={s} label={cap(s)} on={look.size === s} onClick={() => look.setSize(s)} />)}
       </Row>
       <Row label="Colour">
-        {(Object.keys(TINTS) as Tint[]).map((t) => <Swatch key={t} tint={t} on={look.tint === t} onClick={() => look.setTint(t)} />)}
+        {(Object.keys(TINTS) as Tint[]).map((t) => <Swatch key={t} label={cap(t)} color={TINTS[t]} on={look.tint === t} onClick={() => look.setTint(t)} />)}
       </Row>
     </div>
   );

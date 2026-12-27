@@ -7,8 +7,8 @@ import { createContext, useContext, useEffect, useId, useRef, useState } from "r
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { listen } from "@tauri-apps/api/event";
 import { load, save } from "../lib/storage";
-import { outfitOf, useCheering, useCompanion } from "./companion";
-import type { Outfit } from "./outfit";
+import { GLOWS, outfitOf, todayOf, useCheering, useCompanion, type Glow } from "./companion";
+import type { EyeStyle, Festive, Outfit } from "./outfit";
 
 export type Mood = "idle" | "music" | "focus" | "sleep" | "worried" | "happy";
 type Activity = "rest" | "look" | "wander" | "wag" | "yawn" | "hop" | "tilt";
@@ -376,27 +376,116 @@ function usePulse(ms: number): [boolean, () => void] {
 
 type Shape = "open" | "happy" | "shut" | "narrow" | "dizzy";
 
-function Eye({ shape, side, worried, wink, scale }: { shape: Shape; side: -1 | 1; worried: boolean; wink: boolean; scale: number }) {
-  if (shape === "happy") // ^ ^
-    return <motion.span className="block h-[7px] w-2.5 rounded-t-full border-x-[2.5px] border-t-[2.5px] border-white" initial={{ y: 2, opacity: 0 }} animate={{ y: 0, opacity: 1 }} />;
+/** One open eye in a style, in a box about 14px high. `wide`: the cursor is near. */
+function Ball({ style, side, wide }: { style: EyeStyle; side: -1 | 1; wide: boolean }) {
+  const t = { type: "spring", stiffness: 320, damping: 22 } as const;
+  switch (style) {
+    case "cat": // a slit that opens when something comes near
+      return (
+        <span className="grid h-3.5 w-3 place-items-center bg-(--eye)" style={{ borderRadius: side < 0 ? "75% 45% 75% 45%" : "45% 75% 45% 75%" }}>
+          <motion.span className="block h-2.75 rounded-full bg-black" initial={false} animate={{ width: wide ? 6.5 : 2.4 }} transition={t} />
+        </span>
+      );
+    case "robot": // two small screens
+      return <span className="block size-3 rounded-[3px]" style={{ background: "repeating-linear-gradient(var(--eye) 0 2px, color-mix(in srgb, var(--eye) 55%, black) 2px 3px)" }} />;
+    case "sleepy": // a heavy lid, lifted when something comes near
+      return (
+        <span className="relative block size-3 overflow-hidden rounded-full bg-(--eye)">
+          <motion.span className="absolute inset-x-0 -top-px bg-black" initial={false} animate={{ height: wide ? 2 : 7 }} transition={t} />
+        </span>
+      );
+    case "star":
+      return <svg viewBox="0 0 24 24" className="block size-3.75" fill="var(--eye)" stroke="var(--eye)" strokeWidth={2.4} strokeLinejoin="round"><path d="M12 2.6L14.8 8.700L21.4 9.500L16.500 14L17.800 20.600L12 17.300L6.200 20.600L7.500 14L2.600 9.500L9.200 8.700Z" /></svg>;
+    case "heart":
+      return <svg viewBox="0 0 24 24" className="block size-3.75" fill="var(--eye)"><path d="M12 21.500C5 16.200 1.500 12.700 1.500 8.300C1.500 4.900 4.100 2.500 7.200 2.500C9.200 2.500 11 3.500 12 5.200C13 3.500 14.800 2.500 16.800 2.500C19.900 2.500 22.500 4.900 22.500 8.300C22.500 12.700 19 16.200 12 21.500Z" /></svg>;
+    default:
+      return <span className="block h-3.5 w-2 rounded-full bg-(--eye)" />;
+  }
+}
+
+function Eye({ style, shape, side, worried, wink, scale, wide }: { style: EyeStyle; shape: Shape; side: -1 | 1; worried: boolean; wink: boolean; scale: number; wide: boolean }) {
+  // Stars and hearts are happy as they are: they only grow.
+  const keeps = style === "star" || style === "heart";
+  if (shape === "happy" && !keeps) // ^ ^
+    return <motion.span className="block h-[7px] w-2.5 rounded-t-full border-x-[2.5px] border-t-[2.5px] border-(--eye)" initial={{ y: 2, opacity: 0 }} animate={{ y: 0, opacity: 1 }} />;
   if (shape === "dizzy") // @ @, spinning
-    return <motion.span className="block size-3 rounded-full border-[2.5px] border-white border-t-transparent"
+    return <motion.span className="block size-3 rounded-full border-[2.5px] border-(--eye) border-t-transparent"
       animate={{ rotate: side * 360 }} transition={{ repeat: Infinity, duration: 0.6, ease: "linear" }} />;
   const scaleY = shape === "shut" || wink ? 0.14 : shape === "narrow" ? 0.5 : 1;
+  const grown = shape === "happy" ? 1.2 : scale;
   return (
-    <motion.span className="block h-3.5 w-2 rounded-full bg-white"
-      animate={{ scaleY, scale, rotate: worried ? side * -16 : 0 }}
-      transition={{ duration: scaleY < 1 ? 0.08 : 0.16, scale: { type: "spring", stiffness: 380, damping: 18 } }} />
+    <motion.span className="block" initial={false}
+      animate={{ scaleY: scaleY * grown, scaleX: grown, rotate: worried ? side * -16 : 0 }}
+      transition={{ duration: scaleY < 1 ? 0.08 : 0.16, scaleX: { type: "spring", stiffness: 380, damping: 18 } }}>
+      <Ball style={style} side={side} wide={wide} />
+    </motion.span>
   );
+}
+
+const eyeColor = (glow: Glow) => ({ "--eye": `color-mix(in srgb, ${GLOWS[glow]} 28%, white)` }) as React.CSSProperties;
+const gapOf = (style: EyeStyle) => (style === "round" ? 8 : 6);
+
+/** A pair of eyes that just looks at you, for the picker in Settings. */
+export function EyePair({ style, glow: color }: { style: EyeStyle; glow: Glow }) {
+  const eye = { style, shape: "open" as const, worried: false, wink: false, scale: 1, wide: false };
+  return (
+    <span className="flex items-center" style={{ ...eyeColor(color), gap: gapOf(style), filter: glow(GLOWS[color]) }}>
+      <Eye side={-1} {...eye} />
+      <Eye side={1} {...eye} />
+    </span>
+  );
+}
+
+/** Special days: the same things Kit wears, on or between the eyes. */
+function EyesFestive({ outfit }: { outfit: Festive | null }) {
+  const still = !!useReducedMotion();
+  if (!outfit) return null;
+  const style = outfit === "garland" ? { width: 40, left: "50%", top: -7, marginLeft: -16.3 }
+    : outfit === "lamp" ? { width: 16, left: "50%", top: 7, marginLeft: -6.5 }
+    : { width: 21, left: "50%", top: -1, marginLeft: -16.5, rotate: "-10deg" };
+  return (
+    <svg viewBox="0 0 40 28" className="pointer-events-none absolute" style={{ ...style, overflow: "visible" }} aria-hidden>
+      {outfit === "lamp" ? <OnIsland outfit="lamp" still={still} /> : <OnHead outfit={outfit} />}
+    </svg>
+  );
+}
+
+type Act = "none" | "wink" | "roll" | "glance" | "wide" | "squint";
+const ACTS: Act[] = ["wink", "roll", "glance", "wide", "squint"];
+const ACT_MS: Record<Act, number> = { none: 0, wink: 320, roll: 1100, glance: 1500, wide: 900, squint: 1200 };
+
+/** Now and then the eyes do something by themselves. */
+function useActs(on: boolean) {
+  const [act, setAct] = useState<Act>("none");
+  useEffect(() => {
+    if (!on) return void setAct("none");
+    let timer: number;
+    let last: Act = "none";
+    const next = () => {
+      timer = window.setTimeout(() => {
+        const rest = ACTS.filter((a) => a !== last);
+        last = rest[Math.floor(Math.random() * rest.length)];
+        setAct(last);
+        timer = window.setTimeout(() => (setAct("none"), next()), ACT_MS[last]);
+      }, 5000 + Math.random() * 5000);
+    };
+    next();
+    return () => clearTimeout(timer);
+  }, [on]);
+  return act;
 }
 
 /** The eyes skin: Kit's eyes alone, glowing in the notch. They follow the cursor anywhere on screen,
     blink, squint at a click, wink at a copy, look down while you type, go big when the cursor
     comes near and happy right under it, get dizzy when the mouse is shaken, doze off when you're
     away and hop when you're back. Moods match Kit's: ^ ^ to music, narrowed for a task, asleep
-    at night, slanted on low battery. Rust sends "cursor", "click", "typing" and "away". */
-export function KitEyes({ mood, size = 22, accent = "#8cd2ff" }: { mood: Mood; size?: number; accent?: string }) {
+    at night, slanted on low battery. Left alone they wink, roll or glance around. Which eyes and their
+    glow are chosen in Settings → Kit. Rust sends "cursor", "click", "typing" and "away". */
+export function KitEyes({ mood, size = 22, accent }: { mood: Mood; size?: number; accent?: string }) {
   const still = useReducedMotion();
+  const chosen = useCompanion();
+  const style = chosen.eyes ?? "round";
+  const color = GLOWS[chosen.glow];
   const live = !still && mood !== "sleep";
   const [look, setLook] = useState({ x: 0, y: 0 });
   const [near, setNear] = useState<"far" | "near" | "under">("far");
@@ -442,25 +531,31 @@ export function KitEyes({ mood, size = 22, accent = "#8cd2ff" }: { mood: Mood; s
   }, [live]);
 
   const asleep = mood === "sleep" || away;
+  const act = useActs(live && mood === "idle" && !away && near === "far" && !typing);
   const shape: Shape = asleep || blink ? "shut" : dizzy ? "dizzy"
     : mood === "music" || mood === "happy" || welcome || near === "under" ? "happy"
-    : mood === "focus" || typing || squint ? "narrow" : "open";
-  const gaze = typing || mood === "focus" ? { x: 0, y: 2 } : dizzy || asleep ? { x: 0, y: 0 } : look;
+    : mood === "focus" || typing || squint || act === "squint" ? "narrow" : "open";
+  const gaze = typing || mood === "focus" ? { x: 0, y: 2 } : dizzy || asleep ? { x: 0, y: 0 }
+    : act === "roll" ? { x: [0, 3.5, 0, -3.5, 0], y: [-2.5, 0, 2.5, 0, -2.5] }
+    : act === "glance" ? { x: [0, -3.5, -3.5, 3.5, 3.5, 0], y: 0 } : look;
   const body = still ? {}
     : mood === "music" ? { animate: { rotate: [-6, 6, -6], y: [0, -1, 0] }, transition: { duration: 0.9, repeat: Infinity, ease: "easeInOut" as const } }
     : mood === "happy" || welcome ? { animate: { rotate: 0, y: [0, -3, 0, -1.5, 0] }, transition: { duration: 0.8 } }
     : { animate: { rotate: 0, y: 0 } };
-  const eye = { shape, worried: mood === "worried", scale: near === "near" && shape === "open" ? 1.2 : mood === "worried" ? 0.85 : 1 };
+  const wide = near !== "far" || act === "wide" || welcome;
+  const eye = { style, shape, wide, worried: mood === "worried", scale: (near === "near" || act === "wide") && shape === "open" ? 1.2 : mood === "worried" ? 0.85 : 1 };
 
   return (
     // Drawn for the notch (size 22) and scaled for bigger spots like empty pages.
     <span className="relative flex h-5 shrink-0 items-center px-1.5" style={{ zoom: size / 22 }} role="img" aria-label={`Kit's eyes, ${asleep ? "asleep" : mood}`}>
-      <motion.span className="flex items-center" style={{ filter: glow(mood === "music" ? accent : "rgb(140 210 255 / 0.95)") }} {...body}>
-        <motion.span className="flex items-center gap-2" animate={gaze} transition={{ type: "spring", stiffness: 260, damping: 22 }}>
-          <Eye side={-1} wink={wink} {...eye} />
+      <motion.span className="flex items-center" style={{ ...eyeColor(chosen.glow), filter: glow(mood === "music" && accent ? accent : color) }} {...body}>
+        <motion.span className="flex items-center" style={{ gap: gapOf(style) }} animate={gaze}
+          transition={act === "roll" || act === "glance" ? { duration: ACT_MS[act] / 1000, ease: "easeInOut" } : { type: "spring", stiffness: 260, damping: 22 }}>
+          <Eye side={-1} wink={wink || act === "wink"} {...eye} />
           <Eye side={1} wink={false} {...eye} />
         </motion.span>
       </motion.span>
+      <EyesFestive outfit={todayOf(chosen)} />
       {!still && asleep && <Floater>z</Floater>}
       {!still && mood === "music" && <><Floater>♪</Floater><Floater delay={1.2}>♫</Floater></>}
     </span>

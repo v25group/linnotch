@@ -220,7 +220,7 @@ export function SettingsView({ updater, skin, look, tuck, tabs, onOpenTab }: {
       <div className="flex h-6 items-center justify-between gap-2">
         <div className="text-[13px] font-semibold">{pane === "general" ? "Settings" : PANES.find((p) => p.id === pane)!.label}</div>
         <Now />
-        <Sections id="settings-pane" items={PANES} value={pane} onPick={setPane} counts={{ general: updater.status.kind === "available" ? 1 : 0, kit: fresh ? 1 : 0 }} />
+        <Sections id="settings-pane" items={PANES} value={pane} onPick={setPane} counts={{ general: updater.status.kind === "available" ? 1 : 0, kit: +fresh }} />
       </div>
       {pane === "general" ? <GeneralPane updater={updater} tuck={tuck} tabs={tabs} />
         : pane === "look" ? <LookPane look={look} />

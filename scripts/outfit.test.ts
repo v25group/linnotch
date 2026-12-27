@@ -1,6 +1,6 @@
 // Run with `node scripts/outfit.test.ts`: what Kit wears, and when.
 import assert from "node:assert/strict";
-import { DIWALI, earned, festive, has } from "../src/island/outfit.ts";
+import { DIWALI, EYES, WARDROBE, earned, festive, owned } from "../src/island/outfit.ts";
 
 const on = (y: number, m: number, d: number) => festive(new Date(y, m - 1, d, 12));
 assert.equal(on(2026, 12, 23), null);
@@ -30,11 +30,15 @@ for (const [year, at] of Object.entries(DIWALI)) {
 }
 
 const none = { focus: 0, lists: 0 };
-assert.ok(has("scarf", none));
-assert.ok(!has("cap", { focus: 9, lists: 99 }));
-assert.ok(has("cap", { focus: 10, lists: 0 }));
-assert.equal(earned({ focus: 9, lists: 0 }, { focus: 10, lists: 0 })?.id, "cap");
-assert.equal(earned({ focus: 10, lists: 0 }, { focus: 11, lists: 0 }), null);
-assert.equal(earned({ focus: 49, lists: 0 }, { focus: 50, lists: 0 })?.id, "crown");
-assert.equal(earned({ focus: 0, lists: 4 }, { focus: 0, lists: 5 })?.id, "flower");
+assert.equal(owned(WARDROBE, "scarf", none)?.id, "scarf");
+assert.equal(owned(WARDROBE, "cap", { focus: 9, lists: 99 }), null);
+assert.equal(owned(WARDROBE, "cap", { focus: 10, lists: 0 })?.id, "cap");
+assert.equal(owned(WARDROBE, "wings", { focus: 99, lists: 99 }), null);
+assert.equal(owned(EYES, "star", none), null);
+assert.equal(owned(EYES, "heart", { focus: 0, lists: 5 })?.id, "heart");
+assert.equal(earned(WARDROBE, { focus: 9, lists: 0 }, { focus: 10, lists: 0 })?.id, "cap");
+assert.equal(earned(EYES, { focus: 9, lists: 0 }, { focus: 10, lists: 0 })?.id, "star");
+assert.equal(earned(WARDROBE, { focus: 10, lists: 0 }, { focus: 11, lists: 0 }), null);
+assert.equal(earned(WARDROBE, { focus: 49, lists: 0 }, { focus: 50, lists: 0 })?.id, "crown");
+assert.equal(earned(WARDROBE, { focus: 0, lists: 4 }, { focus: 0, lists: 5 })?.id, "flower");
 console.log("outfit.ts: all checks passed");
