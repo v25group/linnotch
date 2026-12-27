@@ -10,6 +10,7 @@
 - **Copy text from anywhere on the screen:** press **Ctrl+Alt+X**, or the button in the Screenshots tab, and drag over it: a picture, a video, a window that won't let you select. Windows reads it on your PC, in the languages it can read; the picture of the screen is never saved.
 - **Pick a colour from the screen:** **Ctrl+Alt+P**, or the button next to it. A magnifier shows single pixels; click copies `#e4602a`, Shift+click `rgb(228, 96, 42)`.
 - **Eyes to choose from,** if you'd rather have just the eyes in the notch: **round**, **cat**, **robot** or **sleepy**, and **star** and **heart** to earn, each in six glow colours. They wink, roll and glance around by themselves now and then, and dress up on special days too.
+- **Muting the microphone is Ctrl+Alt+K now,** not Ctrl+Alt+M, which other programs often use already.
 - **A new logo, and a new Kit:** the fox looking over its island, for the app, the tray icon and the installer. Kit in the notch is redrawn to match, with every mood it had.
 
 ## 1.1.0

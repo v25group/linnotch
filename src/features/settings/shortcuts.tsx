@@ -12,7 +12,7 @@ export const SHORTCUTS = [
   { key: "V", action: "Clipboard history" },
   { key: "S", action: "Screenshots" },
   { key: "D", action: "Developer" },
-  { key: "M", action: "Mute / unmute microphone" },
+  { key: "K", action: "Mute / unmute microphone" },
   { key: "X", action: "Copy text on the screen" },
   { key: "P", action: "Pick a colour" },
 ];

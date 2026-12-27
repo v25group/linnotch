@@ -1,5 +1,5 @@
 // The Controls tab: volume, brightness, sound output, microphone, keep awake and Do Not Disturb in one
-// place (src-tauri/src/controls.rs), and the modes that set several at once (modes.tsx). Ctrl+Alt+M mutes the microphone from anywhere.
+// place (src-tauri/src/controls.rs), and the modes that set several at once (modes.tsx). Ctrl+Alt+K mutes the microphone from anywhere.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";

@@ -275,7 +275,7 @@ const SHORTCUTS: &[(Code, &str)] = &[
     (Code::KeyV, "clipboard"),
     (Code::KeyS, "shelf"),
     (Code::KeyD, "dev"),
-    (Code::KeyM, "mic"),
+    (Code::KeyK, "mic"), // not M: other programs often have it already
     (Code::KeyX, "text"), // X for extract: Ctrl+Alt+E types € on many keyboards, G is often taken (NVIDIA overlay...)
     (Code::KeyP, "colour"),
 ];
