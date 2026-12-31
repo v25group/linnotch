@@ -41,11 +41,11 @@ export function AppLogo({ note, size, pop }: { note: Note; size: number; pop?: b
   );
 }
 
-/** The pop-up: the app's own logo, who it's from and the message. A one-time code is shown big. More
-    messages arriving meanwhile are counted instead of silently taking its place. */
-export function NoteFlash({ note, more }: { note: StoredNote; more: number }) {
+/** The pop-up: the app's own logo, who it's from and the message. A one-time code is shown big.
+    `count`: how many cards are in the stack (stack.tsx). */
+export function NoteFlash({ note, count }: { note: StoredNote; count: number }) {
   return (
-    <div className="flex min-h-15 items-center gap-3 px-3.5 py-2.5">
+    <div className="flex min-h-15 items-center gap-3 px-4 py-2.5">
       <AppLogo note={note} size={36} pop />
       <motion.div key={note.key} className="min-w-0 flex-1" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2 }}>
         <div className="flex items-baseline gap-2">
@@ -55,9 +55,9 @@ export function NoteFlash({ note, more }: { note: StoredNote; more: number }) {
         {note.body && <div className={`text-[12.5px] leading-snug text-white/75 [overflow-wrap:anywhere] ${note.code ? "truncate" : "line-clamp-2"}`}>{note.body.replace(/\s*\n+\s*/g, " · ")}</div>}
       </motion.div>
       {note.code && <span className="shrink-0 text-[20px] font-semibold tracking-wide tabular-nums">{spaced(note.code)}</span>}
-      {more > 0 && (
-        <motion.span key={more} initial={{ scale: 0.6 }} animate={{ scale: 1 }} aria-label={`${more} more`}
-          className="grid h-5.5 min-w-5.5 shrink-0 place-items-center rounded-full bg-white/15 px-1.5 text-[11px] font-semibold tabular-nums">+{more}</motion.span>
+      {count > 1 && (
+        <motion.span key={count} initial={{ scale: 0.6 }} animate={{ scale: 1 }} aria-label={`${count} notifications`}
+          className="grid h-5.5 min-w-5.5 shrink-0 place-items-center rounded-full bg-white/15 px-1.5 text-[11px] font-semibold tabular-nums">{count}</motion.span>
       )}
     </div>
   );
@@ -94,30 +94,51 @@ function MuteChoices({ note, onDone }: { note: Note; onDone: () => void }) {
   );
 }
 
+/** Going through the stack without dragging. */
+export type Pager = { at: number; of: number; back: () => void; next: () => void };
+
+function PagerButtons({ pager }: { pager: Pager }) {
+  const look = "size-6 text-white/50 hover:bg-white/12 hover:text-white";
+  return (
+    <span className="flex shrink-0 items-center">
+      <Round icon="back" label="Previous" size={13} onClick={pager.back} className={look} />
+      <span className="min-w-7 text-center text-[11px] font-medium text-white/55 tabular-nums">{pager.at}/{pager.of}</span>
+      <Round icon="back" label="Next" size={13} onClick={pager.next} className={`rotate-180 ${look}`} />
+    </span>
+  );
+}
+
 /** What a pop-up turns into under the cursor: the last messages of that chat, new ones included, and
     what to do next. Windows doesn't let other apps answer a notification, so "Open" goes to the app. */
-export function NoteCard({ note, notes, onDone }: { note: StoredNote; notes: Notes; onDone: () => void }) {
+export function NoteCard({ note, notes, front, pager, onDone }: { note: StoredNote; notes: Notes; front: boolean; pager?: Pager; onDone: () => void }) {
   const [muting, setMuting] = useState(false);
   const [failed, setFailed] = useState(false);
   const chat = notes.notes.filter((n) => sameChat(n, note) && n.at > note.at - 10 * 60_000);
   const lines = (chat.length ? chat : [note]).slice(0, 3).reverse();
   const code = [...lines].reverse().find((n) => n.code)?.code;
   const { markChat } = notes;
-  useEffect(() => markChat(note), [markChat, note, chat.length]);
+  // Only what's in front has been read.
+  useEffect(() => {
+    if (front) markChat(note);
+  }, [front, markChat, note, chat.length]);
   return (
-    <div className="flex flex-col gap-3 p-3.5">
+    <div className="flex flex-col gap-3 p-4">
       <div className="flex items-start gap-3">
         <AppLogo note={note} size={40} />
         <div className="min-w-0 flex-1">
           <div className="flex h-6 items-center gap-2">
             <span className="min-w-0 flex-1 truncate text-[11px] text-white/45">{note.app}{chat.length > 3 && ` · ${chat.length} messages`}</span>
+            {!muting && pager && <PagerButtons pager={pager} />}
             {muting ? <MuteChoices note={note} onDone={onDone} /> : (
               <Round icon="dnd" label={`Mute ${note.app}`} size={12.5} onClick={() => setMuting(true)} className="size-6 text-white/50 hover:bg-white/12 hover:text-white" />
             )}
           </div>
           <div className="truncate text-[14.5px] font-semibold">{note.title || note.app}</div>
           {lines.map((n) => n.body && (
-            <div key={n.key} className={`mt-1 text-[13px] leading-snug whitespace-pre-line text-white/80 [overflow-wrap:anywhere] ${lines.length > 1 ? "line-clamp-2 rounded-xl bg-white/7 px-2.5 py-1.5" : "line-clamp-6"}`}>{n.body}</div>
+            // The padding is on the outside: a clamped box shows the next line's top in its own.
+            <div key={n.key} className={`mt-1 text-[13px] leading-snug whitespace-pre-line text-white/80 [overflow-wrap:anywhere] ${lines.length > 1 ? "rounded-xl bg-white/7 px-2.5 py-1.5" : ""}`}>
+              <div className={lines.length > 1 ? "line-clamp-2" : "line-clamp-6"}>{n.body}</div>
+            </div>
           ))}
         </div>
       </div>

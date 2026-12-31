@@ -13,14 +13,14 @@ linnotch/
 │   ├── assets/               The linnotch icon used inside the UI
 │   ├── components/           Shared pieces: icons (Hugeicons), tooltips, the dial, small controls
 │   ├── lib/                  Small helpers: storage (localStorage that never throws)
-│   ├── island/               The resting notch, its pop-ups (battery, volume, notifications…), hiding it and its menu; Kit (kit.tsx), and Kit out on the screen (pet.tsx, body.tsx)
+│   ├── island/               The resting notch, its pop-ups (battery, volume…) and the capsule they drop out in (drop.tsx), hiding it and its menu; Kit (kit.tsx), and Kit out on the screen (pet.tsx, body.tsx)
 │   └── features/             One folder per tab or feature
 │       ├── music/            The Music tab (view.tsx): now playing, songs + player, playlists, radio
 │       ├── system/           System tab: how busy the PC is
 │       ├── timer/            Timer, Pomodoro, stopwatch, alarms (+ the text parsers)
 │       ├── clipboard/        Clipboard history (+ the smart JSON/JWT/… detector)
 │       ├── notes/            Notes
-│       ├── notifications/    Notification pop-up and tab, their history, muted apps, one-time codes
+│       ├── notifications/    Notification stack (stack.tsx) and tab, their history, muted apps, one-time codes
 │       ├── screenshots/      Screenshots: the tab and pop-up, text from a picture, the editor
 │       ├── downloads/        "Download finished" pop-up
 │       ├── files/            Drag a file in: Open with / Convert
@@ -76,7 +76,7 @@ npm test                              # TypeScript, the parser self-checks and t
 2. **Don't set `focusable: false`.** WebView2 then ignores clicks.
 3. **Never use `outer_position()` for hit-testing.** It jumps by the hidden frame size whenever click-through toggles; use the position set at startup.
 4. **Change window styles only in `platform.rs`,** never through Tauri setters at runtime. Tauri rewrites every style from its own flags whenever one changes (which is also why `set_ignore_cursor_events` isn't used).
-5. **The hit area is the size the UI reports through `set_pill`.** Rust doesn't know the layout, so React measures it and tells Rust. "Pinned" only keeps the island open; click-through still follows the cursor, so the transparent part of the window never blocks clicks underneath. At rest it reports only 2 px of the top edge until the cursor is there, then the bend; the right-click menu adds its own box while it's open.
+5. **The hit area is the size the UI reports through `set_pill`.** Rust doesn't know the layout, so React measures it and tells Rust. "Pinned" only keeps the island open; click-through still follows the cursor, so the transparent part of the window never blocks clicks underneath. At rest it reports only 2 px of the top edge until the cursor is there, then the bend; the right-click menu adds its own box while it's open. A pop-up is a second box (`drop`) under the edge; while a notification is dragged it's as wide as the window, or the drag would lose the mouse.
 6. **Conversion outputs are reserved with `create_new`** before FFmpeg runs. A failed run deletes only the file it reserved, and inputs are never written or deleted.
 7. **The cursor is polled at about 30 Hz,** because a click-through window gets no mouse events.
 8. **`ELECTRON_RUN_AS_NODE` and `VSCODE_*` are removed from the environment at startup.** When it's started from VS Code, the island would otherwise pass them on, and every Electron app it opens (VS Code, Cursor…) starts as plain Node and exits at once.

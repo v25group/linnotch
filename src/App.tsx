@@ -19,16 +19,18 @@ import { SystemView } from "./features/system/system";
 import { ClipboardView, useClipboard } from "./features/clipboard/clipboard";
 import { DownloadCard, DownloadFlash, useDownloads, type Download } from "./features/downloads/downloads";
 import { forget, load, save } from "./lib/storage";
-import { sameChat } from "./features/notifications/store";
+import { NoteStack, useDeck, useDeckTimer } from "./features/notifications/stack";
 import { useDnd } from "./features/notifications/dnd";
 import { useLook } from "./features/settings/look";
 import { useDockTabs, type DOCK, type DockTabs, type HoverTab } from "./features/settings/tabs";
 import { PinDropView, PinsView, usePins } from "./features/pins/pins";
+import { DROP_GAP, Drop, DropPill, SPRING, dropWidth } from "./island/drop";
+import { useMeasured } from "./lib/measure";
 import { useKitOut } from "./island/out";
 import { companion, isOut, useCompanion } from "./island/companion";
 import { MoodContext, SkinContext, useSkin, type Mood } from "./island/kit";
 import { finished } from "./island/companion";
-import { NoteCard, NoteFlash, NotificationsView, useNoteColor } from "./features/notifications/notifications";
+import { NotificationsView } from "./features/notifications/notifications";
 import { DevCard, DevChip, DevFlashView, DevView, useDev, useDevEnabled, useGitHub, useMeters } from "./features/developer/dev";
 import { ControlsView, useAwake } from "./features/controls/controls";
 import { ModeChip, useModes } from "./features/controls/modes";
@@ -50,8 +52,8 @@ type Stage =
   | { kind: "done"; path: string; info: FileInfo; out: string; size: number }
   | { kind: "error"; message: string; path?: string; info?: FileInfo; again?: Preset }; // `again`: FFmpeg couldn't be downloaded
 
-// The resting notch fits its content (Kit plus what's going on); this is its height, and the
-// width popups and the drop hint start from.
+// The resting notch fits its content (Kit plus what's going on); this is its height, and the width a
+// running conversion takes.
 const COLLAPSED = { width: 406, height: 34 };
 // At rest the notch sits over other apps' title bars and tabs. A cursor coming near makes it slip into
 // the top edge, out of the way; touching the edge there grows the bend, and a click on that opens it.
@@ -63,7 +65,7 @@ const TRAY_WIDTH = 488; // notch width + the row's 4px side padding
 // Never narrower than the resting notch, so opening it only ever grows it.
 const PLAYER_WIDTH = 440;
 const DOCK_MAX_WIDTH = 448; // room for 11 buttons of 36px with 4px gaps, plus padding
-const WIDTH = { held: PLAYER_WIDTH, openwith: PLAYER_WIDTH, pin: PLAYER_WIDTH, convert: PLAYER_WIDTH, hint: PLAYER_WIDTH, flash: COLLAPSED.width, ready: 480, needs: 420, converting: COLLAPSED.width, done: 420, error: 420 };
+const WIDTH = { openwith: PLAYER_WIDTH, pin: PLAYER_WIDTH, convert: PLAYER_WIDTH, hint: PLAYER_WIDTH, ready: 480, needs: 420, converting: COLLAPSED.width, done: 420, error: 420 };
 
 const ACCENT: Record<Kind | "none", string> = { audio: "#ff6b9a", video: "#5ab8ff", image: "#4fd18b", none: "#a1a1aa" };
 const ICON: Record<Kind | "none", IconName> = { audio: "audio", video: "video", image: "image", none: "file" };
@@ -76,21 +78,6 @@ function formatDuration(seconds: number) {
   const [h, m, sec] = [Math.floor(s / 3600), Math.floor((s % 3600) / 60), s % 60];
   const pad = (n: number) => String(n).padStart(2, "0");
   return h ? `${h}:${pad(m)}:${pad(sec)}` : `${m}:${pad(sec)}`;
-}
-
-/** Height (or width) of the element the returned ref is attached to, kept up to date. */
-function useMeasured(side: "offsetHeight" | "offsetWidth" = "offsetHeight"): [(el: HTMLElement | null) => void, number] {
-  const [value, setValue] = useState(0);
-  const ref = useCallback((el: HTMLElement | null) => {
-    if (!el) return;
-    // An element leaving the DOM reports 0; ignore it so the outgoing view can't shrink the pill.
-    const update = () => el[side] > 0 && setValue(el[side]);
-    const observer = new ResizeObserver(update);
-    observer.observe(el);
-    update();
-    return () => observer.disconnect();
-  }, [side]);
-  return [ref, value];
 }
 
 /** What `inspect` says about the file being dragged (its formats), cached per path for the session. */
@@ -273,6 +260,11 @@ function FormatBox({ preset: p, index: i, accent, onPick }: { preset: Preset; in
 const needsYou = (f: Flash) =>
   f.kind === "timer" || f.kind === "event" || f.kind === "focus" || f.kind === "opened" || f.kind === "mic" || f.kind === "grab" || (f.kind === "power" && f.low) || (f.kind === "dev" && !!f.dev.waiting);
 
+/** The pop-ups that turn into a card with buttons under the cursor. */
+const hasCard = (f: Flash) => f.kind === "screenshot" || f.kind === "download" || f.kind === "dev";
+/** The tab a click on a pop-up opens; the others open the usual one. */
+const TAB_OF: Partial<Record<Flash["kind"], HoverTab>> = { track: "music", timer: "timer", focus: "timer", update: "settings", mode: "controls", mic: "controls", grab: "clipboard" };
+
 const EAR = 10;
 
 /** The concave curve joining the notch to the screen's top edge, outside one top corner. */
@@ -333,7 +325,8 @@ export default function App() {
   // Drag positions arrive in physical pixels; the page works in CSS pixels.
   const dragAt = dragging && dragPoint ? { x: dragPoint.x / devicePixelRatio, y: dragPoint.y / devicePixelRatio } : null;
   const [stage, setStage] = useState<Stage>({ kind: "idle" });
-  const { battery, privacy, event, flash: rawFlash, show, endFlash, hush, notes } = useSystem();
+  const deck = useDeck();
+  const { battery, privacy, event, flash: rawFlash, show, endFlash, hush, notes } = useSystem(deck.push);
   const { unread, markRead } = notes;
   // Do Not Disturb hides notification pop-ups; they still collect in the Notifications tab.
   const { dnd, set: setDnd, toggle: toggleDnd } = useDnd();
@@ -368,8 +361,8 @@ export default function App() {
   }, [show]);
   const tools = useTools(onTimerDone, useCallback((app: string) => show({ kind: "focus", app }), [show]));
   // A focus session silences notification pop-ups too. A hidden notch comes out only for what needs you.
-  const silenced = !!rawFlash && (((dnd || tools.tool?.mode === "focus") && rawFlash.kind === "notification") || (tucked && !needsYou(rawFlash)));
-  const flash = silenced ? null : rawFlash;
+  const quiet = dnd || tools.tool?.mode === "focus" || tucked;
+  const flash = rawFlash && tucked && !needsYou(rawFlash) ? null : rawFlash;
   const onTrackChange = useCallback(() => show({ kind: "track" }), [show]);
   const system = useMedia(onTrackChange);
   // Starting the island's own player pauses whatever else is playing, like any music app would.
@@ -430,24 +423,17 @@ export default function App() {
   const [over, setOver] = useState(false);
   // The cursor is close to the resting notch. Rust reports it from the notch's centre (17px down).
   const [near, setNear] = useState(false);
+  const cursorY = useRef(0); // in the window
   const isNear = useRef((_x: number, _y: number, _was: boolean): boolean => false);
-  // Hovering a notification or screenshot pop-up holds it open as a card with its actions.
+  // The cursor is on the pop-up: a notification or screenshot stays, as a card with its actions.
+  const [onPopup, setOnPopup] = useState(false);
   const [held, setHeld] = useState<Flash | null>(null);
-  // Only the cursor itself does this: a shortcut opening the island goes to its tab instead.
+  const [swiping, setSwiping] = useState(false);
   useEffect(() => {
-    if (!over) setMenu(null);
-    if (editing) return;
-    // Going to a pop-up opens the island without a click.
-    if (over && flash) setOpened(true);
     if (!over) {
-      // More from the chat you were just reading doesn't pop up again.
-      if (held?.kind === "notification" && flash?.kind === "notification" && sameChat(held.note, flash.note)) endFlash();
-      setHeld(null);
-    } else if (flash?.kind === "notification") {
-      setHeld(flash);
-      endFlash();
-    } else if (flash?.kind === "screenshot" || flash?.kind === "download" || flash?.kind === "dev") setHeld(flash);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+      setMenu(null);
+      setOnPopup(false);
+    } else if (cursorY.current >= DROP_GAP) setOnPopup(true);
   }, [over]);
   useEffect(() => {
     if (!touched) setOpened(false);
@@ -483,7 +469,6 @@ export default function App() {
   const grab = useCallback((what: Tool) => {
     setForced(false);
     setOpened(false);
-    setHeld(null);
     invoke("grab_start", { kind: what }).catch((e) => show({ kind: "grab", what, text: "", error: String(e) }));
   }, [show]);
   const onShortcut = useRef((_: string) => {});
@@ -524,7 +509,10 @@ export default function App() {
     const unlisten = [
       listen<boolean>("hover", (e) => setTouched(e.payload)),
       listen<boolean>("over", (e) => setOver(e.payload)),
-      listen<[number, number]>("cursor", ({ payload: [x, y] }) => setNear((was) => isNear.current(x, y, was))),
+      listen<[number, number]>("cursor", ({ payload: [x, y] }) => {
+        cursorY.current = y + COLLAPSED.height / 2;
+        setNear((was) => isNear.current(x, y, was));
+      }),
       listen<string>("shortcut", (e) => onShortcut.current(e.payload)),
       listen<{ what: Tool; text: string; error: string | null }>("grabbed", (e) => show({ kind: "grab", ...e.payload })),
       listen<boolean>("hidden", (e) => setHidden(e.payload)),
@@ -614,20 +602,29 @@ export default function App() {
     tuck.set(true);
     setOpened(false);
     setForced(false);
-    setHeld(null);
     // The cursor is on the menu, not at the edge: don't show the bend until Rust says otherwise.
     setOver(false);
   };
   // A running conversion doesn't hold the island open: it shrinks to a progress ring in the notch.
   const converting = stage.kind === "converting" ? stage : null;
   const stagePinned = stage.kind !== "idle" && !converting;
-  const showHeld = !!held && stage.kind === "idle" && !dragging;
   const pinned = stagePinned || forced || editing;
   const resting = (stage.kind === "idle" || converting) && !hovered && !dragging;
   const openWith = dragging && !shift && !ctrl;
   // Without Kit there's nothing to see at rest, so the notch goes too; unlike "Hide the notch" every pop-up still comes.
   const kitOut = skin.skin === "kit" && isOut(kit);
-  const view = resting ? (flash ? "flash" : tucked || kitOut || near || over ? "tucked" : "collapsed") : openWith ? "openwith" : dragging && ctrl ? "pin" : dragging ? "convert" : showHeld ? "held" : stage.kind === "idle" ? "hint" : stage.kind;
+  // The pop-up that's up. What the cursor is on stays: nothing takes its place.
+  const lastDrop = useRef<"card" | "flash" | "notes" | null>(null);
+  const cards = !quiet && deck.cards.length > 0;
+  const drop = !resting ? null : held ? "card" : cards && (!flash || (onPopup && lastDrop.current === "notes")) ? "notes" : flash ? "flash" : null;
+  lastDrop.current = drop;
+  deck.reading.current = onPopup && drop === "notes";
+  useDeckTimer(deck, drop === "flash" || drop === "card" || onPopup);
+  const up = drop === "card" ? held : drop === "flash" ? flash : null;
+  // The notch is out of the way from before the drop falls until it's back up.
+  const [dropOut, setDropOut] = useState(false);
+  if (drop && !dropOut) setDropOut(true);
+  const view = resting ? (tucked || kitOut || near || over || drop || dropOut ? "tucked" : "collapsed") : openWith ? "openwith" : dragging && ctrl ? "pin" : dragging ? "convert" : stage.kind === "idle" ? "hint" : stage.kind;
   // The resting notch is drawn at the size chosen in Settings.
   const rest = { width: (restWidth || 76) * look.scale, height: COLLAPSED.height * look.scale };
   const size =
@@ -636,10 +633,7 @@ export default function App() {
       : view === "tucked" ? { width: 120, height: COLLAPSED.height }
       : { width: WIDTH[view], height: contentHeight || COLLAPSED.height };
   const kind = "info" in stage && stage.info?.kind ? stage.info.kind : "none";
-  const noteColor = useNoteColor(view === "held" && held?.kind === "notification" ? held.note : flash?.kind === "notification" ? flash.note : null);
-  const noteUp = (view === "held" && held?.kind === "notification") || (view === "flash" && flash?.kind === "notification");
-  const accent = noteUp ? noteColor :
-    view === "flash" && flash ? (flash.kind === "track" ? player.color : flashColor(flash)) : view === "hint" && player.media ? player.color : ACCENT[kind];
+  const accent = view === "hint" && player.media ? player.color : ACCENT[kind];
   // The format list opens as a separate card under the notch.
   const tray = stage.kind === "ready" && stage.info.presets.length > 0 ? stage : null;
   // The open hover view gets the floating dock underneath instead.
@@ -656,6 +650,39 @@ export default function App() {
   peak.current = hovered && !stagePinned
     ? { width: Math.max(peak.current.width, hitWidth), height: Math.max(peak.current.height, hitHeight) }
     : { width: hitWidth, height: hitHeight };
+  // The pop-up's own area. While a card is dragged it's the whole width: the mouse must not get lost.
+  const [dropSize, setDropSize] = useState({ width: 0, height: 0 });
+  const onDropSize = useCallback((width: number, height: number) => setDropSize({ width, height }), []);
+  const dropPeak = useRef({ width: 0, height: 0 });
+  dropPeak.current = !drop ? { width: 0, height: 0 } : !onPopup ? dropSize
+    : { width: Math.max(dropPeak.current.width, dropSize.width), height: Math.max(dropPeak.current.height, dropSize.height) };
+  const dropBox = !drop || !dropPeak.current.height ? null : {
+    width: swiping ? innerWidth : dropPeak.current.width,
+    top: DROP_GAP,
+    height: dropPeak.current.height + (swiping ? 60 : 0),
+  };
+  const dropKey = drop === "notes" ? "notes" : up ? up.kind : null;
+  useEffect(() => {
+    if (!onPopup || !drop) setHeld(null);
+    else if (drop === "flash" && flash && hasCard(flash)) setHeld(flash);
+  }, [onPopup, drop, flash]);
+  const heldDone = () => {
+    setHeld(null);
+    endFlash();
+  };
+  /** Opens the island from a pop-up. It starts out catching the mouse where the pop-up was: the cursor is
+      still there, and the island is only just growing towards it. */
+  const openFrom = (tab?: HoverTab) => {
+    if (dropBox) peak.current = { width: dropBox.width, height: dropBox.top + dropBox.height };
+    heldDone();
+    if (tab) openTab(tab);
+    else setOpened(true);
+  };
+  // The notifications are put away when they may not show, and once the island has been opened.
+  const { clear: clearDeck } = deck;
+  useEffect(() => {
+    if (quiet || hovered) clearDeck();
+  }, [quiet, hovered, deck.cards, clearDeck]);
   const items: MenuItem[] = [
     tucked ? { icon: "eye", label: "Always show the notch", onClick: () => tuck.set(false) }
       : { icon: "up", label: "Hide the notch", onClick: hide },
@@ -667,21 +694,23 @@ export default function App() {
     { icon: "power", label: "Quit linnotch", line: true, danger: true, onClick: () => invoke("quit").catch(() => {}) },
   ];
   // At rest only the very edge catches the cursor, then the bend.
-  const bend = view === "tucked" && over;
-  const catches = view !== "tucked" && view !== "collapsed" ? peak.current : bend ? BEND : EDGE;
+  const bend = view === "tucked" && over && !drop && !dropOut;
+  // With a pop-up there, the strip above it still opens the island.
+  const catches = view !== "tucked" && view !== "collapsed" ? peak.current : bend ? BEND : drop ? { width: EDGE.width, height: DROP_GAP } : EDGE;
   // The menu can reach outside the island, and the cursor has to be able to follow it there. The
   // area is centred, so it grows on both sides.
   const box = menu && menuBox(menu, items);
   const reportWidth = box ? Math.max(catches.width, 2 * Math.max(innerWidth / 2 - box.left, box.left + box.width - innerWidth / 2) + 16) : catches.width;
   const reportHeight = box ? Math.max(catches.height, box.top + box.height + 8) : catches.height;
 
-  // Rust hit-tests the cursor against this box (notch + tray/dock), and keeps the island open while pinned.
+  // Rust hit-tests the cursor against these boxes (notch + tray/dock, and the pop-up), and keeps
+  // the island open while pinned.
   useEffect(() => {
-    invoke("set_pill", { width: reportWidth, height: reportHeight, pinned }).catch(() => {});
-  }, [reportWidth, reportHeight, pinned]);
+    invoke("set_pill", { width: reportWidth, height: reportHeight, pinned, drop: dropBox }).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reportWidth, reportHeight, pinned, dropBox?.width, dropBox?.top, dropBox?.height]);
 
-  const radius = view === "collapsed" || view === "tucked" ? 14 * look.scale : view === "flash" && flash?.kind !== "volume" && flash?.kind !== "brightness" ? 22 : 26;
-  const spring = { type: "spring", stiffness: 380, damping: 32 } as const;
+  const radius = view === "collapsed" || view === "tucked" ? 14 * look.scale : 26;
   // Kit concentrates on a running task, bobs to music, else just hangs out.
   const mood: Mood = dev.running.length ? "focus" : playing ? "music" : "idle";
   const face = faceOf(mood, battery, Date.now());
@@ -692,7 +721,9 @@ export default function App() {
     <SkinContext.Provider value={skin.skin}>
     <MoodContext.Provider value={{ mood: face, accent: player.color }}>
     <TooltipLayer active={over}>
-    <div className="relative flex flex-col items-center" style={{ gap: TRAY_GAP }}
+    {/* As high as the window: the page clips what is outside this, and pop-ups hang below the notch. */}
+    <div className="relative flex min-h-screen flex-col items-center" style={{ gap: TRAY_GAP }}
+      onClick={(e) => drop && e.clientY < DROP_GAP && openFrom()}
       onContextMenu={(e) => {
         // Text boxes keep their own menu (paste, spelling).
         if ((e.target as HTMLElement).closest("input:not([type=range]), textarea")) return;
@@ -701,27 +732,42 @@ export default function App() {
       }}>
       <IslandMenu at={menu} items={items} onClose={closeMenu} />
       <Bend shown={bend} onClick={() => setOpened(true)} />
+      <Drop id={dropKey} middle={up?.kind === "volume" || up?.kind === "brightness" ? 20 : 30} wait={tucked || kitOut || near ? 0 : 0.1}
+        quick={up?.kind === "volume" || up?.kind === "brightness"} atOnce={!resting} hidden={hidden} onGone={() => setDropOut(false)}>
+        <div onPointerEnter={() => setOnPopup(true)}>
+          {drop === "notes" ? <NoteStack deck={deck} notes={notes} open={onPopup} onSize={onDropSize} onSwiping={setSwiping} /> : up && (
+            <DropPill width={dropWidth(up, drop === "card")} color={up.kind === "track" ? player.color : flashColor(up)} content={drop!} onSize={onDropSize}
+              onClick={drop === "card" || hasCard(up) ? undefined : () => openFrom(TAB_OF[up.kind])}>
+              {drop === "card" ? (
+                up.kind === "screenshot" ? <ShotCard shot={up} onTask={(t) => (setShotTask(t), openFrom("shelf"))} />
+                  : up.kind === "download" ? <DownloadCard download={up} onDone={heldDone} />
+                  : up.kind === "dev" && <DevCard flash={up.dev} onDone={heldDone} />
+              ) : up.kind === "track" ? <TrackFlash player={player} /> : up.kind === "screenshot" ? <ShotFlash shot={up} /> : up.kind === "download" ? <DownloadFlash download={up} /> : up.kind === "update" ? <UpdateFlash version={up.version} /> : up.kind === "focus" ? <FocusFlash app={up.app} /> : up.kind === "dev" ? <DevFlashView flash={up.dev} /> : <FlashView flash={up} />}
+            </DropPill>
+          )}
+        </div>
+      </Drop>
       {/* The notch hangs from the top edge of the screen: square top, rounded bottom, curved ears. */}
       <motion.div className="relative" style={{ transformOrigin: "50% 0%" }} initial={false}
         animate={{ opacity: hidden ? 0 : 1, scaleX: view === "tucked" ? 0.7 : 1, scaleY: view === "tucked" ? 0 : 1 }}
-        transition={{ scaleX: spring, scaleY: spring, opacity: { duration: 0.12 } }}>
+        transition={{ scaleX: SPRING, scaleY: SPRING, opacity: { duration: 0.12 } }}>
         <Ear side="left" />
         <Ear side="right" />
       <motion.div
         className="relative overflow-hidden bg-black text-white"
         initial={false}
         animate={{ ...size, borderBottomLeftRadius: radius, borderBottomRightRadius: radius }}
-        transition={spring}
+        transition={SPRING}
       >
         {/* Soft glow in the colour of what's shown. It rises from the bottom so the top edge stays
             pure black and joins the ears seamlessly. */}
         <motion.div className="pointer-events-none absolute inset-0"
-          animate={{ opacity: view === "flash" || noteUp ? 1 : view === "hint" ? (tab === "music" && player.media ? 1 : 0) : view === "collapsed" || view === "tucked" || kind === "none" ? 0 : 1 }}
+          animate={{ opacity: view === "hint" ? (tab === "music" && player.media ? 1 : 0) : view === "collapsed" || view === "tucked" || kind === "none" ? 0 : 1 }}
           style={{ background: `radial-gradient(90% 80% at 0% 100%, color-mix(in srgb, ${accent} 18%, transparent), transparent 70%)` }} />
 
         <AnimatePresence initial={false}>
           <motion.div
-            key={view === "flash" && flash ? `flash-${flash.kind}` : view}
+            key={view}
             ref={view === "collapsed" || view === "tucked" ? undefined : contentRef}
             className="absolute left-1/2 top-0 -translate-x-1/2"
             style={{ width: size.width }}
@@ -739,13 +785,6 @@ export default function App() {
               </div>
             )}
 
-            {view === "held" && held?.kind === "notification" && (
-              <NoteCard note={held.note} notes={notes} onDone={() => setHeld(null)} />
-            )}
-            {view === "held" && held?.kind === "screenshot" && <ShotCard shot={held} onTask={(t) => (setShotTask(t), setHeld(null), setTab("shelf"))} />}
-            {view === "held" && held?.kind === "download" && <DownloadCard download={held} onDone={() => setHeld(null)} />}
-            {view === "held" && held?.kind === "dev" && <DevCard flash={held.dev} onDone={() => setHeld(null)} />}
-
             {view === "openwith" && (
               <OpenWithView paths={dragPaths} apps={openWithApps} point={dragAt} />
             )}
@@ -753,10 +792,6 @@ export default function App() {
             {view === "convert" && (
               <ConvertView paths={dragPaths} point={dragAt} accent={ACCENT[dragInfo?.kind ?? "none"]}
                 busy={!!converting} formats={dragInfo?.presets ?? (looksLikeFile(dragPaths[0]) ? null : [])} />
-            )}
-
-            {view === "flash" && flash && (
-              flash.kind === "track" ? <TrackFlash player={player} /> : flash.kind === "notification" ? <NoteFlash note={flash.note} more={flash.more} /> : flash.kind === "screenshot" ? <ShotFlash shot={flash} /> : flash.kind === "download" ? <DownloadFlash download={flash} /> : flash.kind === "update" ? <UpdateFlash version={flash.version} /> : flash.kind === "focus" ? <FocusFlash app={flash.app} /> : flash.kind === "dev" ? <DevFlashView flash={flash.dev} /> : <FlashView flash={flash} />
             )}
 
             {view === "hint" && !dragging && (

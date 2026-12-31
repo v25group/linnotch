@@ -17,10 +17,11 @@ type Privacy = { mic: string[]; camera: string[] };
 type Device = { name: string; battery: number | null };
 type CalEvent = { title: string; start: number; location: string };
 
-/** A short-lived view that opens the notch for a moment, e.g. after the volume changes. */
 /** A screen tool: copying text from any part of the screen, or a colour. */
 export type Tool = "text" | "colour";
 
+/** A pop-up that drops out of the notch for a moment, e.g. after the volume changes. Notifications aren't
+    among them: they have a stack of their own (src/features/notifications/stack.tsx). */
 export type Flash =
   | { kind: "power"; battery: Battery; low: boolean }
   | { kind: "volume"; volume: Volume }
@@ -28,7 +29,6 @@ export type Flash =
   | { kind: "bluetooth"; device: Device; connected: boolean }
   | { kind: "mic"; muted: boolean; error?: string } // the microphone shortcut
   | { kind: "privacy"; what: "mic" | "camera"; app: string }
-  | { kind: "notification"; note: StoredNote; more: number } // drawn by src/features/notifications/notifications.tsx
   | { kind: "event"; event: CalEvent }
   | { kind: "timer"; title: string; subtitle: string; alarm?: boolean; cheer?: boolean } // a timer, Pomodoro phase or alarm ended (src/features/timer/timer.tsx)
   | { kind: "focus"; app: string } // a focus session minimised an app; drawn by src/features/timer/timer.tsx
@@ -42,14 +42,9 @@ export type Flash =
   | { kind: "update"; version: string }; // drawn by src/features/settings/settings.tsx
 
 const FLASH_MS: Record<Flash["kind"], number> = {
-  power: 2600, volume: 1500, brightness: 1500, bluetooth: 3000, privacy: 3000, mic: 1800, mode: 2200, notification: 5000, event: 6000, timer: 8000, focus: 3000, track: 3000, opened: 2200, screenshot: 5000, grab: 3200, download: 5000, dev: 6000, update: 6000,
+  power: 2600, volume: 1500, brightness: 1500, bluetooth: 3000, privacy: 3000, mic: 1800, mode: 2200, event: 6000, timer: 8000, focus: 3000, track: 3000, opened: 2200, screenshot: 5000, grab: 3200, download: 5000, dev: 6000, update: 6000,
 };
 
-/** Long enough to read: a longer message stays longer, a one-time code longest. */
-const flashMs = (f: Flash) => (f.kind !== "notification" ? FLASH_MS[f.kind]
-  : f.note.code ? 10_000 : Math.min(FLASH_MS.notification + Math.max(0, f.note.body.length - 40) * 40, 9000));
-/** Quick ones that only borrow the notch from a notification: it comes back after them. */
-const BRIEF: Flash["kind"][] = ["volume", "brightness", "track", "power", "mic", "mode"];
 
 export const COLOR = {
   charge: "#4fd18b", low: "#ff6b6b", mic: "#ff9f0a", camera: "#30d158", tool: "#ffb340",
@@ -96,45 +91,24 @@ export function useNow(ms: number | null) {
   return now;
 }
 
-export function useSystem() {
+/** `notify` pops up a notification. */
+export function useSystem(notify: (note: StoredNote) => void) {
   const [battery, setBattery] = useState<Battery | null>(null);
   const [privacy, setPrivacy] = useState<Privacy>({ mic: [], camera: [] });
   const [event, setEvent] = useState<CalEvent | null>(null);
   const [flash, setFlash] = useState<Flash | null>(null);
   const notes = useNotes();
   const timeout = useRef<number | undefined>(undefined);
-  // What's up now and until when, and the notification it interrupted.
-  const popup = useRef<{ now: { f: Flash; ends: number } | null; waiting: { f: Flash; left: number } | null }>({ now: null, waiting: null });
   const show = useCallback((f: Flash) => {
     clearTimeout(timeout.current);
-    const { now, waiting } = popup.current;
-    if (BRIEF.includes(f.kind)) {
-      if (now?.f.kind === "notification") popup.current.waiting = { f: now.f, left: now.ends - Date.now() };
-    } else if (waiting) popup.current.waiting = null;
-    const up = (f: Flash, ms: number) => {
-      popup.current.now = { f, ends: Date.now() + ms };
-      setFlash(f);
-      timeout.current = setTimeout(() => {
-        const back = popup.current.waiting;
-        popup.current = { now: null, waiting: null };
-        if (back && back.left > 0) up(back.f, Math.max(back.left, 2000));
-        else setFlash(null);
-      }, ms);
-    };
-    up(f, flashMs(f));
+    setFlash(f);
+    timeout.current = setTimeout(() => setFlash(null), FLASH_MS[f.kind]);
   }, []);
-  /** Takes a pop-up away: it has been read, so it doesn't come back or count any more. */
+  /** Takes a pop-up away before its time. */
   const endFlash = useCallback(() => {
     clearTimeout(timeout.current);
-    popup.current = { now: null, waiting: null };
     setFlash(null);
   }, []);
-  /** Pops up a notification. If another is still up (or waiting), that one is counted. */
-  const notify = useCallback((note: StoredNote) => {
-    const { now, waiting } = popup.current;
-    const before = now?.f.kind === "notification" ? now.f : waiting?.f;
-    show({ kind: "notification", note, more: before?.kind === "notification" ? before.more + 1 : 0 });
-  }, [show]);
 
   // Until when volume and brightness don't pop up: a mode is changing them.
   const quiet = useRef(0);
@@ -487,7 +461,6 @@ export function FlashView({ flash }: { flash: Flash }) {
       );
     case "timer":
       return flash.cheer ? <CheerRow title={flash.title} subtitle={flash.subtitle} /> : <FlashRow icon={flash.alarm ? "bell" : "timer"} color={color} pulse title={flash.title} subtitle={flash.subtitle} />;
-    case "notification":
     case "track":
     case "screenshot":
     case "download":

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Pop-ups fall as a drop:** the notch slips away, a drop falls from the middle of the top edge and opens into the pop-up, a capsule of its own. Afterwards it closes into a drop again, goes back up, and the notch returns. Click a pop-up, or the edge above it, to open the island.
+- **Notifications stack up like on a phone:** the newest drops on top and the others peek out behind it, one card per chat. Move onto the stack to read it, then drag the front card left or right for the next one; the arrows and the mouse wheel do the same. A single one is swiped away. While you read, a new one waits behind instead of taking its place.
+
 ## 1.2.1
 
 A small fix.

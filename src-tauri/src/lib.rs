@@ -45,20 +45,30 @@ use std::{thread, time::{Duration, Instant}};
 use tauri::{Emitter, Manager, PhysicalPosition, State, WebviewWindow};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
-/// What the UI is showing: the pill's target size (logical px) and whether it must stay open.
+/// What the UI is showing: the pill's target size (logical px), whether it must stay open, and the
+/// pop-up hanging under it.
 #[derive(Clone, Copy)]
 struct Pill {
     width: f64,
     height: f64,
     pinned: bool,
+    drop: Option<DropBox>,
+}
+
+/// A pop-up's own area, centred like the pill, starting `top` px down.
+#[derive(Clone, Copy, serde::Deserialize)]
+struct DropBox {
+    width: f64,
+    top: f64,
+    height: f64,
 }
 
 #[derive(Clone)]
 struct PillState(Arc<Mutex<Pill>>);
 
 #[tauri::command]
-fn set_pill(state: State<PillState>, width: f64, height: f64, pinned: bool) {
-    *state.0.lock().unwrap() = Pill { width, height, pinned };
+fn set_pill(state: State<PillState>, width: f64, height: f64, pinned: bool, drop: Option<DropBox>) {
+    *state.0.lock().unwrap() = Pill { width, height, pinned, drop };
 }
 
 // Runs ffprobe, and is called while a file is being dragged, so keep it off the main thread.
@@ -128,8 +138,8 @@ fn reveal(path: String) -> Result<(), String> {
 
 /// Is `(x, y)` (logical px, relative to a window `window_w` wide) inside the pill?
 fn in_pill((x, y): (f64, f64), pill: Pill, window_w: f64) -> bool {
-    let left = (window_w - pill.width) / 2.0;
-    (left..=left + pill.width).contains(&x) && (0.0..=pill.height).contains(&y)
+    let within = |width: f64, top: f64, height: f64| (x - window_w / 2.0).abs() <= width / 2.0 && (top..=top + height).contains(&y);
+    within(pill.width, 0.0, pill.height) || pill.drop.is_some_and(|d| within(d.width, d.top, d.height))
 }
 
 /// Top centre of the primary monitor for a window `window_w` logical px wide, and that monitor's scale.
@@ -400,7 +410,7 @@ pub fn run() {
             platform::hide_from_alt_tab(hwnd);
 
             // Until the UI reports its size, assume the collapsed pill from src/App.tsx.
-            let pill = PillState(Arc::new(Mutex::new(Pill { width: 406.0, height: 34.0, pinned: false })));
+            let pill = PillState(Arc::new(Mutex::new(Pill { width: 406.0, height: 34.0, pinned: false, drop: None })));
             app.manage(pill.clone());
             #[cfg(windows)]
             pet::setup(app);
@@ -455,7 +465,7 @@ mod tests {
 
     #[test]
     fn pill_hit_area_follows_the_reported_size() {
-        let small = Pill { width: 200.0, height: 34.0, pinned: false };
+        let small = Pill { width: 200.0, height: 34.0, pinned: false, drop: None };
         let big = Pill { width: 480.0, height: 160.0, ..small };
         let window_w = 520.0;
         assert!(in_pill((260.0, 20.0), small, window_w));
@@ -463,5 +473,16 @@ mod tests {
         let near_right_edge = (260.0 + 200.0, 100.0);
         assert!(!in_pill(near_right_edge, small, window_w));
         assert!(in_pill(near_right_edge, big, window_w));
+    }
+
+    #[test]
+    fn a_pop_up_has_its_own_hit_area_under_the_notch() {
+        let pill = Pill { width: 80.0, height: 34.0, pinned: false, drop: Some(DropBox { width: 372.0, top: 34.0, height: 68.0 }) };
+        let window_w = 540.0;
+        assert!(in_pill((270.0, 10.0), pill, window_w), "the notch");
+        assert!(in_pill((270.0, 38.0), pill, window_w), "the gap");
+        assert!(in_pill((100.0, 80.0), pill, window_w), "the pop-up");
+        assert!(!in_pill((100.0, 10.0), pill, window_w), "beside the notch, above the pop-up");
+        assert!(!in_pill((270.0, 110.0), pill, window_w));
     }
 }
