@@ -226,12 +226,12 @@ function Seek({ player }: { player: Player }) {
   );
 }
 
-/** The album art, blurred and dimmed, behind the whole Music tab. It fades out towards the top so
+/** The album art, blurred and dimmed, behind the whole Music tab, and the tabs at its side. It fades out towards the top so
     the notch's top edge stays black and keeps meeting the ears cleanly. */
 export function Ambient({ src }: { src: string | null }) {
   return (
     <div className="pointer-events-none absolute -inset-3 -z-10 overflow-hidden"
-      style={{ maskImage: "linear-gradient(to bottom, transparent, #000 45%)" }}>
+      style={{ left: "calc(-12px - var(--rail-left, 0px))", right: "calc(-12px - var(--rail-right, 0px))", maskImage: "linear-gradient(to bottom, transparent, #000 45%)" }}>
       <AnimatePresence>
         {src && (
           <motion.img key={src} src={src} alt="" className="absolute inset-0 size-full scale-150 object-cover blur-2xl saturate-150"

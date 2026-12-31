@@ -4,6 +4,9 @@
 
 - **Pop-ups fall as a drop:** the notch slips away, a drop falls from the middle of the top edge and opens into the pop-up, a capsule of its own. Afterwards it closes into a drop again, goes back up, and the notch returns. Click a pop-up, or the edge above it, to open the island.
 - **Notifications stack up like on a phone:** the newest drops on top and the others peek out behind it, one card per chat. Move onto the stack to read it, then drag the front card left or right for the next one; the arrows and the mouse wheel do the same. A single one is swiped away. While you read, a new one waits behind instead of taking its place.
+- **The tabs can be dots at the side:** a second style next to the bar under the island. Move along the dots and they make room, the nearest one becomes its icon with its name beside it, and the pill stretches over to the tab you open. On the right or the left.
+- **More for the tabs in Settings → Tabs:** **Style** (bar or dots), **Change tab by** clicking or just pointing, and **Opens on**, which moved here from General. **Choose and arrange** has its own page. The mouse wheel now goes from tab to tab, on the bar and on the dots, and a new tab slides in from its own side.
+- **A calmer Now playing:** the Recent row only shows while nothing is on.
 
 ## 1.2.1
 

@@ -1,4 +1,4 @@
-// The Settings tab: General (starting, hiding, what it opens on, updates from src-tauri/src/update.rs),
+// The Settings tab: General (starting, hiding, updates from src-tauri/src/update.rs),
 // Look (look.tsx), Kit (kit.tsx), Tabs (tabs.tsx) and the keyboard shortcuts.
 // Updates install on their own by default, but only while the island is idle; the new version
 // says "Update completed" when it starts.
@@ -15,7 +15,7 @@ import { ShortcutsView } from "./shortcuts";
 import { LookPane, type Look } from "./look";
 import { KitPane } from "./kit";
 import { useCompanion } from "../../island/companion";
-import { OpensOnCard, TabsPanel, type DockTabs, type HoverTab } from "./tabs";
+import { TabsPanel, type DockTabs, type HoverTab } from "./tabs";
 import logo from "../../assets/linnotch.png";
 import type { Tucked } from "../../island/hide";
 import { Kit, type useSkin } from "../../island/kit";
@@ -180,11 +180,10 @@ function Switches({ tuck }: { tuck: Tucked }) {
   );
 }
 
-function GeneralPane({ updater, tuck, tabs }: { updater: Updater; tuck: Tucked; tabs: DockTabs }) {
+function GeneralPane({ updater, tuck }: { updater: Updater; tuck: Tucked }) {
   return (
     <div className="flex flex-col gap-2.5">
       <Switches tuck={tuck} />
-      <OpensOnCard tabs={tabs} />
       <UpdateCard updater={updater} />
       {/* What it is, who makes it, and where to report things. */}
       <div className="flex items-center gap-1.5 px-1 text-[11px] text-white/40">
@@ -222,7 +221,7 @@ export function SettingsView({ updater, skin, look, tuck, tabs, onOpenTab }: {
         <Now />
         <Sections id="settings-pane" items={PANES} value={pane} onPick={setPane} counts={{ general: updater.status.kind === "available" ? 1 : 0, kit: +fresh }} />
       </div>
-      {pane === "general" ? <GeneralPane updater={updater} tuck={tuck} tabs={tabs} />
+      {pane === "general" ? <GeneralPane updater={updater} tuck={tuck} />
         : pane === "look" ? <LookPane look={look} />
         : pane === "kit" ? <KitPane skin={skin} />
         : pane === "tabs" ? <TabsPanel tabs={tabs} onOpen={onOpenTab} /> : <ShortcutsView />}

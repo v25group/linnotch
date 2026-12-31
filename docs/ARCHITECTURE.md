@@ -13,7 +13,7 @@ linnotch/
 │   ├── assets/               The linnotch icon used inside the UI
 │   ├── components/           Shared pieces: icons (Hugeicons), tooltips, the dial, small controls
 │   ├── lib/                  Small helpers: storage (localStorage that never throws)
-│   ├── island/               The resting notch, its pop-ups (battery, volume…) and the capsule they drop out in (drop.tsx), hiding it and its menu; Kit (kit.tsx), and Kit out on the screen (pet.tsx, body.tsx)
+│   ├── island/               The resting notch, its pop-ups (battery, volume…) and the capsule they drop out in (drop.tsx), the tabs as dots at the side (rail.tsx, its maths in railmath.ts), hiding it and its menu; Kit (kit.tsx), and Kit out on the screen (pet.tsx, body.tsx)
 │   └── features/             One folder per tab or feature
 │       ├── music/            The Music tab (view.tsx): now playing, songs + player, playlists, radio
 │       ├── system/           System tab: how busy the PC is
@@ -28,7 +28,7 @@ linnotch/
 │       ├── controls/         Controls: volume, brightness, sound output, microphone, keep awake
 │       ├── developer/        Developer tab: tasks, Claude Code, ports, GitHub, tools
 │       ├── pins/             Bookshelf: pinned apps, folders and files
-│       └── settings/         Settings tab: updates, look, shortcuts, the dock's tabs and order
+│       └── settings/         Settings tab: updates, look, shortcuts, the tabs: bar or dots, which ones, their order
 ├── src-tauri/                The Rust side
 │   ├── src/lib.rs            Startup, the window watch loop, global shortcuts, tray, commands list
 │   ├── src/platform.rs       Every Win32 window trick (click-through, always on top, foreground…)

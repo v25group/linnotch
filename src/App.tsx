@@ -22,9 +22,12 @@ import { forget, load, save } from "./lib/storage";
 import { NoteStack, useDeck, useDeckTimer } from "./features/notifications/stack";
 import { useDnd } from "./features/notifications/dnd";
 import { useLook } from "./features/settings/look";
-import { useDockTabs, type DOCK, type DockTabs, type HoverTab } from "./features/settings/tabs";
+import { useDockTabs, type HoverTab } from "./features/settings/tabs";
 import { PinDropView, PinsView, usePins } from "./features/pins/pins";
 import { DROP_GAP, Drop, DropPill, SPRING, dropWidth } from "./island/drop";
+import { Rail, POINT_MS, type RailItem } from "./island/rail";
+import { RAIL_WIDTH, railLength } from "./island/railmath";
+import { useDwell } from "./lib/dwell";
 import { useMeasured } from "./lib/measure";
 import { useKitOut } from "./island/out";
 import { companion, isOut, useCompanion } from "./island/companion";
@@ -66,6 +69,22 @@ const TRAY_WIDTH = 488; // notch width + the row's 4px side padding
 const PLAYER_WIDTH = 440;
 const DOCK_MAX_WIDTH = 448; // room for 11 buttons of 36px with 4px gaps, plus padding
 const WIDTH = { openwith: PLAYER_WIDTH, pin: PLAYER_WIDTH, convert: PLAYER_WIDTH, hint: PLAYER_WIDTH, ready: 480, needs: 420, converting: COLLAPSED.width, done: 420, error: 420 };
+
+const RAIL_ROOM = RAIL_WIDTH - 4; // what the dots at the side add to the open island
+
+/** Keeps the tab clear of the dots, and tells it (as CSS variables) how much room they take. */
+const railStyle = (side: "left" | "right", length: number, hold: number) => ({
+  [side === "left" ? "paddingLeft" : "paddingRight"]: 12 + RAIL_ROOM, minHeight: Math.max(length, hold),
+  [`--rail-${side}`]: `${RAIL_ROOM}px`, "--rail-height": `${length}px`,
+}) as React.CSSProperties;
+
+/** Changing tab: the new one slides in a little from its side, the old one leaves the other way. */
+type Slide = { x: number; y: number };
+const TAB_MOVE = {
+  from: ({ x, y }: Slide) => ({ opacity: 0, x, y }),
+  here: { opacity: 1, x: 0, y: 0, transition: { type: "spring", stiffness: 480, damping: 38, opacity: { duration: 0.18 } } },
+  gone: ({ x, y }: Slide) => ({ opacity: 0, x: -x, y: -y, transition: { duration: 0.13 } }),
+} as const;
 
 const ACCENT: Record<Kind | "none", string> = { audio: "#ff6b9a", video: "#5ab8ff", image: "#4fd18b", none: "#a1a1aa" };
 const ICON: Record<Kind | "none", IconName> = { audio: "audio", video: "video", image: "image", none: "file" };
@@ -124,21 +143,26 @@ function Button({ onClick, children, accent }: { onClick: () => void; children: 
   );
 }
 
-function DockButton({ item, index, active, busy, badge, onClick }: {
-  item: (typeof DOCK)[number]; index: number; active: boolean; busy: boolean; badge: number; onClick: () => void;
+function DockButton({ item, index, active, point, onClick }: {
+  item: RailItem<HoverTab>; index: number; active: boolean; point: boolean; onClick: () => void;
 }) {
+  const { busy, badge } = item;
+  const tip = useTip(item.label);
+  const dwell = useDwell(POINT_MS);
   const ref = useRef<HTMLButtonElement>(null);
   // In a dock that scrolls, the open tab slides into view.
   useEffect(() => {
     if (active) ref.current?.scrollIntoView({ inline: "nearest", block: "nearest", behavior: "smooth" });
   }, [active]);
   return (
-    <motion.button ref={ref} onClick={onClick} aria-label={item.label} {...useTip(item.label)}
+    <motion.button ref={ref} onClick={() => (dwell.cancel(), onClick())} aria-label={item.label} {...tip}
+      onPointerEnter={(e) => (tip.onPointerEnter?.(e), point && !active && dwell.start(onClick))}
+      onPointerLeave={() => (tip.onPointerLeave?.(), dwell.cancel())}
       className={`relative grid size-9 shrink-0 place-items-center rounded-[14px] transition-colors ${active ? "text-(--tint)" : "text-white/50 hover:text-white/85"}`}
       style={busy && !active ? { color: COLOR.tool } : undefined}
       initial={{ opacity: 0, y: -6, scale: 0.8 }} animate={{ opacity: 1, y: 0, scale: 1 }}
       transition={{ type: "spring", stiffness: 500, damping: 30, delay: 0.03 + index * 0.03 }}
-      whileTap={{ scale: 0.9 }}>
+      whileHover={{ y: -2, scale: 1.08 }} whileTap={{ scale: 0.9 }}>
       {active && <motion.span layoutId="dock" className="absolute inset-0 rounded-[14px] bg-white/14" transition={{ type: "spring", stiffness: 500, damping: 36 }} />}
       <span className="relative grid"><Icon name={item.icon} size={18} /></span>
       <AnimatePresence>
@@ -154,18 +178,20 @@ function DockButton({ item, index, active, busy, badge, onClick }: {
 }
 
 /** The floating bar under the open notch that switches what it shows. As wide as the open island at
-    most (room for 11 buttons); more tabs scroll sideways, mouse wheel too. */
-function Dock({ tab, onChange, timerRunning, trayFull, awake, unread, waiting, tabs }: {
-  tab: HoverTab; onChange: (t: HoverTab) => void; timerRunning: boolean; trayFull: boolean; awake: boolean; unread: number; waiting: number; tabs: DockTabs;
-}) {
+    most (room for 11 buttons); more tabs scroll sideways. The mouse wheel goes from tab to tab. */
+function Dock({ items, tab, point, onChange }: { items: RailItem<HoverTab>[]; tab: HoverTab; point: boolean; onChange: (t: HoverTab) => void }) {
+  const last = useRef(0);
+  const turn = (by: number) => {
+    if (Math.abs(by) < 8 || Date.now() - last.current < 110) return;
+    last.current = Date.now();
+    const to = items[items.findIndex((t) => t.id === tab) + Math.sign(by)];
+    if (to) onChange(to.id);
+  };
   return (
     <div className="rounded-[20px] bg-black p-1" style={{ maxWidth: DOCK_MAX_WIDTH, boxShadow: "inset 0 0 0 1px rgb(255 255 255 / 0.08)" }}>
       {/* p-0.5 inside the scroll area keeps the unread badges, which sit just outside their button, from being clipped. */}
-      <ScrollRow className="flex items-center gap-1 p-0.5">
-      {tabs.list.map((item, i) => (
-        <DockButton key={item.id} item={item} index={i} active={tab === item.id} busy={(item.id === "timer" && timerRunning) || (item.id === "tray" && trayFull) || (item.id === "controls" && awake)}
-          badge={item.id === "notifications" ? unread : item.id === "dev" ? waiting : 0} onClick={() => onChange(item.id)} />
-      ))}
+      <ScrollRow className="flex items-center gap-1 p-0.5" onWheel={turn}>
+      {items.map((item, i) => <DockButton key={item.id} item={item} index={i} active={tab === item.id} point={point} onClick={() => onChange(item.id)} />)}
       </ScrollRow>
     </div>
   );
@@ -196,7 +222,7 @@ function FileHeader({ path, info, onClose }: { path: string; info: FileInfo; onC
 }
 
 /** A row that scrolls sideways (mouse wheel too) when its items don't fit, fading out the cut-off edge. */
-function ScrollRow({ children, className = "flex gap-2 px-1 py-1" }: { children: React.ReactNode; className?: string }) {
+function ScrollRow({ children, className = "flex gap-2 px-1 py-1", onWheel }: { children: React.ReactNode; className?: string; onWheel?: (by: number) => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const [fade, setFade] = useState({ left: false, right: false });
   const update = () => {
@@ -214,7 +240,7 @@ function ScrollRow({ children, className = "flex gap-2 px-1 py-1" }: { children:
     <div
       ref={ref}
       onScroll={update}
-      onWheel={(e) => ref.current && (ref.current.scrollLeft += e.deltaY + e.deltaX)}
+      onWheel={(e) => (onWheel ? onWheel(e.deltaY + e.deltaX) : ref.current && (ref.current.scrollLeft += e.deltaY + e.deltaX))}
       // Padding gives the hover lift room inside the scroll area, which clips its overflow.
       className={`no-scrollbar overflow-x-auto ${className}`}
       style={{ maskImage: mask }}
@@ -625,19 +651,34 @@ export default function App() {
   const [dropOut, setDropOut] = useState(false);
   if (drop && !dropOut) setDropOut(true);
   const view = resting ? (tucked || kitOut || near || over || drop || dropOut ? "tucked" : "collapsed") : openWith ? "openwith" : dragging && ctrl ? "pin" : dragging ? "convert" : stage.kind === "idle" ? "hint" : stage.kind;
+  // The tabs, as a bar under the island or as dots at its side, which makes it a little wider.
+  const { nav } = dockTabs;
+  const railed = view === "hint" && !dragging && nav.style === "dots";
+  const navItems: RailItem<HoverTab>[] = dockTabs.list.map((t) => ({
+    ...t, badge: t.id === "notifications" ? unread : t.id === "dev" ? dev.waiting.length : 0,
+    busy: (t.id === "timer" && !!tools.tool) || (t.id === "tray" && files.items.length > 0) || (t.id === "controls" && awake.until !== null),
+  }));
+  const [railHold, setRailHold] = useState(0);
+  // Which way the next tab comes in: from where it is among the others.
+  const from = useRef({ tab, way: 1 });
+  if (from.current.tab !== tab) {
+    const place = (t: HoverTab) => dockTabs.list.findIndex((x) => x.id === t);
+    from.current = { tab, way: place(tab) >= place(from.current.tab) ? 1 : -1 };
+  }
+  const slide = nav.style === "dots" ? { x: 0, y: from.current.way * 14 } : { x: from.current.way * 14, y: 0 };
   // The resting notch is drawn at the size chosen in Settings.
   const rest = { width: (restWidth || 76) * look.scale, height: COLLAPSED.height * look.scale };
   const size =
     view === "collapsed"
       ? rest
       : view === "tucked" ? { width: 120, height: COLLAPSED.height }
-      : { width: WIDTH[view], height: contentHeight || COLLAPSED.height };
+      : { width: WIDTH[view] + (railed ? RAIL_ROOM : 0), height: contentHeight || COLLAPSED.height };
   const kind = "info" in stage && stage.info?.kind ? stage.info.kind : "none";
   const accent = view === "hint" && player.media ? player.color : ACCENT[kind];
   // The format list opens as a separate card under the notch.
   const tray = stage.kind === "ready" && stage.info.presets.length > 0 ? stage : null;
   // The open hover view gets the floating dock underneath instead.
-  const dock = view === "hint" && !dragging;
+  const dock = view === "hint" && !dragging && nav.style === "bar";
   isNear.current = (x, y, was) => {
     const by = was ? NEAR_OUT : NEAR;
     return Math.abs(x) < rest.width / 2 + by && y < rest.height - COLLAPSED.height / 2 + by;
@@ -795,10 +836,9 @@ export default function App() {
             )}
 
             {view === "hint" && !dragging && (
-              <div className="flex flex-col gap-3 p-3">
-                <AnimatePresence mode="popLayout" initial={false}>
-                  <motion.div key={tab} initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }}
-                    exit={{ opacity: 0, scale: 0.98 }} transition={{ duration: 0.16 }}>
+              <div className="flex flex-col gap-3 p-3" style={railed ? railStyle(nav.side, railLength(navItems.length), railHold) : undefined}>
+                <AnimatePresence mode="popLayout" initial={false} custom={slide}>
+                  <motion.div key={tab} className="flex grow flex-col" custom={slide} variants={TAB_MOVE} initial="from" animate="here" exit="gone">
                     {tab === "music" && <MusicView section={section} onSection={setSection} player={player} local={local} library={library} radio={radio} recents={recents} playlists={playlists} />}
                     {tab === "timer" && <TimerView tools={tools} bars={playing ? <Bars playing color={player.color} /> : undefined} />}
                     {tab === "system" && <SystemView />}
@@ -907,6 +947,9 @@ export default function App() {
             )}
           </motion.div>
         </AnimatePresence>
+        <AnimatePresence>
+          {railed && <Rail key={nav.side} items={navItems} tab={tab} side={nav.side} point={nav.point} height={size.height} over={over} hidden={hidden} onChange={setTab} onHold={setRailHold} />}
+        </AnimatePresence>
       </motion.div>
       </motion.div>
 
@@ -931,7 +974,7 @@ export default function App() {
             exit={{ opacity: 0, y: -8, scale: 0.96, filter: "blur(4px)", transition: { duration: 0.14 } }}
             transition={{ type: "spring", stiffness: 420, damping: 30 }}
           >
-            <Dock tab={tab} onChange={setTab} timerRunning={!!tools.tool} trayFull={files.items.length > 0} awake={awake.until !== null} unread={unread} waiting={dev.waiting.length} tabs={dockTabs} />
+            <Dock items={navItems} tab={tab} point={nav.point} onChange={setTab} />
           </motion.div>
         )}
       </AnimatePresence>

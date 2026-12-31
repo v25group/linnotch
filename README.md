@@ -27,7 +27,7 @@ Made by [V25Group](https://www.v25group.com/) (Venticinque Aeyon Groupe).
 | **Screenshots** | Recent screenshots with a big preview: drag one into any app, copy it, get the text out of it (read on your PC, in the languages Windows has), or edit it: crop, draw, arrows, boxes, and hiding private parts. The original is kept. Also: copy the text in any part of the screen, or pick a colour from it. |
 | **Bookshelf** | Apps, folders and files you pin, opened in one click. Hidden at first: add it in Settings → Tabs. |
 | **Developer** | See below. Off on a new install: turn it on in Settings → Tabs. |
-| **Settings** | **General**: start with Windows, hide the notch, which tab the island opens on, and updates (install now, or automatically). **Kit**: the fox or just its eyes, what Kit wears or which eyes and glow (some of it earned), special days, and letting Kit out to walk along your taskbar. **Look**: the size of the resting notch, and a colour. **Tabs**: drag them into your own order, choose which ones the dock shows (at least 4), or open a hidden one. **Shortcuts**: every keyboard shortcut. |
+| **Settings** | **General**: start with Windows, hide the notch, and updates (install now, or automatically). **Kit**: the fox or just its eyes, what Kit wears or which eyes and glow (some of it earned), special days, and letting Kit out to walk along your taskbar. **Look**: the size of the resting notch, and a colour. **Tabs**: a bar under the island or dots at its side, click or just point to change tab, which tab the island opens on; drag them into your own order, choose which ones are shown (at least 4), or open a hidden one. **Shortcuts**: every keyboard shortcut. |
 
 ### Hide the notch
 

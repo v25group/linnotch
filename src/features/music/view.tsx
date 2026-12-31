@@ -22,7 +22,7 @@ const SECTIONS: { id: MusicSection; label: string; icon: IconName }[] = [
 
 const RECENTS_KEY = "island.recentMusic";
 const PLAYLISTS_KEY = "island.playlists";
-const MAX_RECENTS = 10; // one more than is shown, so the one that's playing can be left out
+const MAX_RECENTS = 9;
 
 function loadList<T>(key: string): T[] {
   try {
@@ -108,7 +108,7 @@ export function MusicView({ section, onSection, player, local, library, radio, r
   // The window leaves 364px for the panel, so the lists give the small player its room.
   const listHeight = mini ? 168 : 208;
   return (
-    <div className="relative flex flex-col gap-2.5 px-1">
+    <div className="relative flex grow flex-col gap-2.5 px-1">
       {player.media && <Ambient src={player.art} />}
       <div className="flex h-6 items-center gap-2">
         <div className="text-[13px] font-semibold">{SECTIONS.find((s) => s.id === section)!.label}</div>
@@ -120,10 +120,10 @@ export function MusicView({ section, onSection, player, local, library, radio, r
       </div>
 
       {section === "playing" && (
-        <>
-          {player.media ? <PlayerCard player={player} /> : <Quiet onSection={onSection} />}
-          <Recents tracks={recents} current={player.media ? local.track?.path : undefined} onPlay={play} />
-        </>
+        // With the tabs at the side the island can be higher than this needs: then it sits in the middle (58: the header and the padding).
+        <div className="flex flex-col justify-center gap-2.5" style={{ minHeight: "calc(var(--rail-height, 0px) - 58px)" }}>
+          {player.media ? <PlayerCard player={player} /> : <><Quiet onSection={onSection} /><Recents tracks={recents} onPlay={play} /></>}
+        </div>
       )}
       {/* Hidden, not removed, while adding a song: the search and the scroll position stay. */}
       {section === "songs" && (
@@ -159,9 +159,9 @@ function Quiet({ onSection }: { onSection: (s: MusicSection) => void }) {
   );
 }
 
-/** What linnotch played last, one click to play again. */
-function Recents({ tracks, current, onPlay }: { tracks: Track[]; current?: string; onPlay: (tracks: Track[], at: number) => void }) {
-  const shown = tracks.filter((t) => t.path !== current).slice(0, MAX_RECENTS - 1);
+/** What linnotch played last, one click to play again. Only shown while nothing is on. */
+function Recents({ tracks, onPlay }: { tracks: Track[]; onPlay: (tracks: Track[], at: number) => void }) {
+  const shown = tracks.slice(0, MAX_RECENTS);
   if (!shown.length) return null;
   return (
     <div className="flex h-8 items-center gap-1.5">
