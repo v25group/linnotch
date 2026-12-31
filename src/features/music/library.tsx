@@ -32,7 +32,7 @@ export function useLocalPlayer(onTrackChange: () => void, onStart: () => void) {
   const [index, setIndex] = useState(-1);
   const [nonce, setNonce] = useState(0); // replays even when the same index is picked again
   const [playing, setPlaying] = useState(false);
-  const [position, setPosition] = useState(0);
+  const [, setSought] = useState(0); // shows the new place right away, also while paused
   const [duration, setDuration] = useState(0);
   const [shuffle, setShuffle] = useState(false);
   const [repeat, setRepeat] = useState(0); // 0 off, 1 one track, 2 whole list
@@ -121,7 +121,6 @@ export function useLocalPlayer(onTrackChange: () => void, onStart: () => void) {
         if (!radio.current.want) setBuffering(false);
       }],
       ["timeupdate", () => {
-        setPosition(audio.currentTime * 1000);
         // Chromium can fire "waiting" on a live stream and never "playing" after it, so audio
         // actually advancing is what clears "Connecting…".
         const r = radio.current;
@@ -133,6 +132,7 @@ export function useLocalPlayer(onTrackChange: () => void, onStart: () => void) {
           setFailed(false);
         }
       }],
+      ["seeked", () => setSought((n) => n + 1)],
       ["loadedmetadata", () => {
         state.current.failures = 0;
         // A live stream reports an infinite duration.
@@ -175,7 +175,6 @@ export function useLocalPlayer(onTrackChange: () => void, onStart: () => void) {
     radio.current = { want: !!track.live, retries: 0, lastTime: 0, lastMove: Date.now(), timer: 0 };
     audio.src = track.url ?? convertFileSrc(track.path);
     audio.play().catch(() => {});
-    setPosition(0);
     setDuration(track.duration);
     setBuffering(!!track.live);
     setFailed(false);
@@ -219,13 +218,13 @@ export function useLocalPlayer(onTrackChange: () => void, onStart: () => void) {
     artist: failed ? "Station unavailable right now" : buffering ? "Connecting…" : song ? [singer, track.title].filter(Boolean).join(" · ") : track.artist,
     // A station that's reconnecting still counts as playing, so the button doesn't flip to "play".
     album: track.album, app: track.live ? "Radio" : "linnotch", playing: playing || (!!track.live && buffering && radio.current.want),
-    position, duration, updated: Date.now(),
+    position: audio.currentTime * 1000, duration, updated: Date.now(),
     can_next: queue.length > 1, can_previous: track.live ? queue.length > 1 : true, can_seek: !track.live && duration > 0,
     shuffle: track.live ? null : shuffle, repeat: track.live ? null : repeat, live: track.live,
   };
 
   return {
-    media, art, color, position, track, queue, index,
+    media, art, color, now: () => audio.currentTime * 1000, track, queue, index,
     control: (action: "toggle" | "next" | "previous" | "shuffle" | "repeat") => {
       if (action === "toggle") {
         const r = radio.current;
@@ -259,7 +258,6 @@ export function useLocalPlayer(onTrackChange: () => void, onStart: () => void) {
     },
     seek: (ms: number) => {
       audio.currentTime = Math.min(Math.max(ms, 0), duration) / 1000;
-      setPosition(audio.currentTime * 1000);
     },
     playList: (tracks: Track[], at: number, shuffled = false) => {
       setQueue(tracks);

@@ -9,6 +9,7 @@
 - **More for the tabs in Settings → Tabs:** **Style** (bar or dots), **Change tab by** clicking or just pointing, and **Opens on**, which moved here from General. **Choose and arrange** has its own page. The mouse wheel now goes from tab to tab, on the bar and on the dots, and a new tab slides in from its own side.
 - **Lyrics:** the button beside the song's title shows the words, and the line being sung lights up in time. Scroll to look around, click a line to go there. They come from the song file or an `.lrc` file next to it; if you turn it on, also from LRCLIB, a free collection. **Every language works:** a Hindi song shows in Hindi, a Tamil one in Tamil, a dubbed film song in the language of its album. When a song has its words in more than one language, or in English letters too, a button switches, and your choice is remembered for that song. **Settings → General** has the choice of what the Music tab opens with: the player or the lyrics.
 - **A volume for each app:** press **Apps** in the Controls tab. Every app that has sound gets its own slider and mute, as in Windows' volume mixer. Windows remembers them.
+- **Much lighter on the processor and battery:** about half as much work while it just sits there, and about a quarter as much while a song plays. Kit and the music bars move as before but are drawn far less often, and they stop during full-screen videos and games.
 - **A calmer Now playing:** the Recent row only shows while nothing is on.
 
 ## 1.2.1

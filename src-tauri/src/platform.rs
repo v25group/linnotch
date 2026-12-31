@@ -144,8 +144,22 @@ pub fn foreground_window() -> isize {
 /// Windows' own QUNS_BUSY isn't used: it says "busy" for the bare desktop and a focused taskbar,
 /// and stays that way for a while after windows come back, which hid the island for no reason.
 pub fn fullscreen_app_running() -> bool {
-    matches!(unsafe { SHQueryUserNotificationState() }, Ok(QUNS_RUNNING_D3D_FULL_SCREEN | QUNS_PRESENTATION_MODE))
-        || foreground_covers_primary_monitor()
+    foreground_covers_primary_monitor() || exclusive_app_running()
+}
+
+/// What only Windows knows: a game with the screen to itself, or presentation mode. Asked at most three
+/// times a second, since Explorer has to answer it.
+fn exclusive_app_running() -> bool {
+    static LAST: std::sync::Mutex<Option<(std::time::Instant, bool)>> = std::sync::Mutex::new(None);
+    let mut last = LAST.lock().unwrap();
+    match *last {
+        Some((at, is)) if at.elapsed().as_millis() < 300 => is,
+        _ => {
+            let is = matches!(unsafe { SHQueryUserNotificationState() }, Ok(QUNS_RUNNING_D3D_FULL_SCREEN | QUNS_PRESENTATION_MODE));
+            *last = Some((std::time::Instant::now(), is));
+            is
+        }
+    }
 }
 
 /// A borderless window (F11 browser, video player, borderless game) filling the primary monitor.

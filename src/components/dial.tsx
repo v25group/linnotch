@@ -1,6 +1,6 @@
 // The look the Timer, System and Music tabs share: a header with section buttons, and a dial of lit
 // ticks on the left with controls on its right.
-import { useContext } from "react";
+import { useContext, useEffect, useRef } from "react";
 import { motion } from "motion/react";
 import { useNow } from "../island/system";
 import { Icon, type IconName } from "./icons";
@@ -26,6 +26,11 @@ export function Dial({ turns, time, caption, tone = WARM, live, role = "timer", 
   turns: number; time: string; caption: string; tone?: Tone; live: boolean; role?: "timer" | "img"; face?: React.ReactNode;
 }) {
   const c = SIZE / 2, lit = Math.round((turns % 1 || (turns >= 1 ? 1 : 0)) * TICKS);
+  // The hand glides over steps you'd see. A song's steps are smaller than a pixel, and gliding over those
+  // kept the whole island being drawn at the screen's full rate.
+  const was = useRef(turns);
+  const glide = Math.abs(turns - was.current) > 0.002;
+  useEffect(() => void (was.current = turns), [turns]);
   return (
     <div className="relative shrink-0" style={{ width: SIZE, height: SIZE }} role={role} aria-label={`${caption} ${time}`}>
       <svg width={SIZE} height={SIZE} className="absolute inset-0 overflow-visible" aria-hidden>
@@ -44,7 +49,7 @@ export function Dial({ turns, time, caption, tone = WARM, live, role = "timer", 
           );
         })}
         <circle cx={c} cy={c} r={c - 16.5} fill="url(#dial-face)" stroke="rgb(255 255 255 / 0.07)" />
-        <g style={{ transform: `rotate(${turns * 360}deg)`, transformOrigin: `${c}px ${c}px`, transition: "transform 0.3s linear" }}>
+        <g style={{ transform: `rotate(${turns * 360}deg)`, transformOrigin: `${c}px ${c}px`, transition: glide ? "transform 0.3s linear" : undefined }}>
           <circle cx={c} cy={7} r={5} fill="#fff" stroke={tone[1]} strokeWidth={2} style={{ filter: `drop-shadow(0 0 ${live ? 7 : 3}px ${tone[1]})`, transition: "stroke 0.25s" }} />
         </g>
       </svg>

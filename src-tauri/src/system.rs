@@ -89,7 +89,9 @@ fn fast(window: WebviewWindow) {
     let wmi = wmi::WMIConnection::with_namespace_path("ROOT\\WMI").ok();
     let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
     let (mut endpoint, mut volume, mut brightness, mut privacy) = (None, None, None, None);
-    for tick in 0u64.. {
+    thread::spawn(brightness_changes);
+    let mut tick = 0u64;
+    loop {
         let resend = tick % 50 == 0;
         // Re-fetched every 2 s so a switch to headphones/speakers is followed.
         if tick % 20 == 0 {
@@ -98,19 +100,32 @@ fn fast(window: WebviewWindow) {
         if let Some(v) = endpoint.as_ref().and_then(read_volume) {
             send(&window, "volume", &mut volume, v, resend);
         }
-        // shortcut: brightness polls WMI every 300 ms, subscribe to WmiMonitorBrightnessEvent if CPU use shows up
-        if tick % 3 == 0 {
-            let now = wmi.as_ref().and_then(read_brightness);
-            BRIGHTNESS.store(now.unwrap_or(u8::MAX), Ordering::Relaxed);
-            if let Some(b) = now {
-                send(&window, "brightness", &mut brightness, b, resend);
-            }
+        // Windows says when it changes (`brightness_changes`); read now and then in case that's missed.
+        if resend {
+            BRIGHTNESS.store(wmi.as_ref().and_then(read_brightness).unwrap_or(u8::MAX), Ordering::Relaxed);
+        }
+        if let Some(b) = self::brightness() {
+            send(&window, "brightness", &mut brightness, b, resend);
         }
         if tick % 5 == 0 {
             let now = Privacy { mic: apps_using("microphone"), camera: apps_using("webcam") };
             send(&window, "privacy", &mut privacy, now, resend);
         }
-        thread::sleep(Duration::from_millis(100));
+        // Nobody has touched anything for a while: twice a second is enough. In whole fives, for the
+        // "every so many ticks" above.
+        let step = if crate::platform::idle_ms() > 2000 { 5 } else { 1 };
+        tick = (tick / step + 1) * step;
+        thread::sleep(Duration::from_millis(100 * step));
+    }
+}
+
+/// Waits for Windows to say that the brightness has changed.
+fn brightness_changes() {
+    let Ok(wmi) = wmi::WMIConnection::with_namespace_path("ROOT\\WMI") else { return };
+    let Ok(changes) = wmi.raw_notification::<BrightnessEvent>("SELECT Brightness FROM WmiMonitorBrightnessEvent") else { return };
+    for change in changes {
+        let Ok(change) = change else { return };
+        BRIGHTNESS.store(change.brightness, Ordering::Relaxed);
     }
 }
 
@@ -126,14 +141,20 @@ fn slow(window: WebviewWindow) {
     let (mut devices, mut event, mut store) = (None, None, None::<AppointmentStore>);
     let mut seen: Option<HashSet<u32>> = None;
     let mut logos = HashMap::new();
+    let mut store_was = None;
     for tick in 0u64.. {
         let resend = tick % 5 == 0;
-        if let Some(l) = &listener {
+        // Listing them is slow work for Windows, so only when its store has changed, and now and then
+        // in case that's missed.
+        let store_is = notification_store();
+        if let Some(l) = listener.as_ref().filter(|_| store_is.is_none() || store_is != store_was || tick % 10 == 0) {
             if let Ok(new) = new_notifications(l, &mut seen, &mut logos) {
                 new.iter().for_each(|n| drop(window.emit("notification", n)));
             }
         }
-        if tick % 3 == 0 {
+        store_was = store_is;
+        // Less often while nobody is at the computer.
+        if tick % if crate::platform::idle_ms() > 60_000 { 9 } else { 3 } == 0 {
             if let Ok(d) = bluetooth() {
                 send(&window, "bluetooth", &mut devices, d, resend);
             }
@@ -170,6 +191,12 @@ pub(crate) fn read_volume(endpoint: &IAudioEndpointVolume) -> Option<Volume> {
 #[serde(rename = "WmiMonitorBrightness", rename_all = "PascalCase")]
 struct WmiMonitorBrightness {
     current_brightness: u8,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct BrightnessEvent {
+    brightness: u8,
 }
 
 /// Brightness of the built-in screen; None on desktops (external monitors don't report it here).
@@ -278,6 +305,13 @@ fn next_event(store: &AppointmentStore) -> windows::core::Result<Option<Event>> 
         next = Some(Event { title: a.Subject()?.to_string_lossy(), start, location: a.Location()?.to_string_lossy() });
     }
     Ok(next)
+}
+
+/// When Windows last wrote to its notification store, and how big it is. Only that: nothing in it is read.
+fn notification_store() -> Option<(SystemTime, u64)> {
+    let dir = std::path::PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join(r"Microsoft\Windows\Notifications");
+    let file = std::fs::metadata(dir.join("wpndatabase.db-wal")).ok()?;
+    Some((file.modified().ok()?, file.len()))
 }
 
 fn toast_lines(n: &UserNotification) -> windows::core::Result<Vec<String>> {

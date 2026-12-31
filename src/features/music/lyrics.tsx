@@ -7,7 +7,7 @@ import { Icon } from "../../components/icons";
 import { useTip } from "../../components/tooltip";
 import { load, save } from "../../lib/storage";
 import { lineAt, plainLines, timedLines, type Line } from "./lrc";
-import type { Player } from "./media";
+import { usePosition, type Player } from "./media";
 
 type Found = { text: string; script: string; timed: boolean; online: boolean; instrumental: boolean };
 type Song = { title: string; artist: string; album: string; duration: number };
@@ -145,8 +145,8 @@ function Pill({ onClick, children }: { onClick: () => void; children: React.Reac
 }
 
 function Timed({ lines, player, foot }: { lines: Line[]; player: Player; foot: React.ReactNode }) {
-  const { media, position, color } = player;
-  const at = lineAt(lines, position + EARLY);
+  const { media, color } = player;
+  const at = lineAt(lines, usePosition(player) + EARLY);
   const box = useRef<HTMLDivElement>(null);
   const still = useReducedMotion();
   const [browsing, setBrowsing] = useState(false);

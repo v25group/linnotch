@@ -31,6 +31,7 @@ import { useDwell } from "./lib/dwell";
 import { useMeasured } from "./lib/measure";
 import { useKitOut } from "./island/out";
 import { companion, isOut, useCompanion } from "./island/companion";
+import { drawMoving, pauseMoving } from "./island/move";
 import { MoodContext, SkinContext, useSkin, type Mood } from "./island/kit";
 import { finished } from "./island/companion";
 import { NotificationsView } from "./features/notifications/notifications";
@@ -325,6 +326,9 @@ function ProgressBar({ progress, color }: { progress: number | null; color: stri
 
 const LAST_TAB = "island.lastTab";
 
+// Everything that keeps moving in the island is small: 15 times a second looks the same as 24.
+drawMoving(15);
+
 // The Today tab is gone; so are the city and forecast it had saved.
 forget("island.place", "island.weather");
 
@@ -529,6 +533,8 @@ export default function App() {
     if (!devTab.on && tab === "dev") setTab(defaultTab);
   }, [devTab.on, tab]);
   const meters = useMeters((hovered && tab === "dev") || dev.running.length > 0);
+  // Under a fullscreen video or game nothing needs to move.
+  useEffect(() => pauseMoving(hidden), [hidden]);
   const [contentRef, contentHeight] = useMeasured();
   const [trayRef, trayHeight] = useMeasured();
   const [restRef, restWidth] = useMeasured("offsetWidth");

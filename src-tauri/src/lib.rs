@@ -162,7 +162,8 @@ fn watch(window: WebviewWindow, hwnd: isize, mut origin: PhysicalPosition<i32>, 
     let (mut was_over, mut was_shift, mut was_ctrl, mut foreground) = (false, false, false, 0);
     let (mut looked, mut was_down) = ((0i32, 0i32), false);
     let (mut last_cursor, mut keyed_at, mut typing, mut away) = (None, None::<Instant>, false, false);
-    for tick in 0u64.. {
+    let mut tick = 0u64;
+    loop {
         // The screen changed (resolution, scaling, another primary monitor): move back to its centre.
         // Twice, because Windows may shift the window itself while it switches to the new scaling.
         if tick % 30 == 0 {
@@ -179,10 +180,8 @@ fn watch(window: WebviewWindow, hwnd: isize, mut origin: PhysicalPosition<i32>, 
         let now_hidden = platform::fullscreen_app_running() || grab::ACTIVE.load(std::sync::atomic::Ordering::Relaxed);
         #[cfg(windows)]
         pet::HIDDEN.store(now_hidden, std::sync::atomic::Ordering::Relaxed);
-        let cursor = window
-            .cursor_position()
-            .ok()
-            .map(|c| ((c.x - origin.x as f64) / scale, (c.y - origin.y as f64) / scale));
+        // Asked directly: the window's own `cursor_position()` wakes the main thread each time.
+        let cursor = platform::cursor().map(|(x, y)| ((x - origin.x) as f64 / scale, (y - origin.y) as f64 / scale));
         let pill = *pill.0.lock().unwrap();
         let over = !now_hidden && cursor.is_some_and(|c| in_pill(c, pill, window_w));
         // A file dragged onto the island opens "Open with" and the Tray; with Shift held it shows the formats
@@ -242,15 +241,15 @@ fn watch(window: WebviewWindow, hwnd: isize, mut origin: PhysicalPosition<i32>, 
             hovered = now_hovered;
             let _ = window.emit("hover", hovered);
         }
-        // Re-sent every second too: an event fired before the UI started listening is lost.
-        if now_hidden != hidden || tick % 30 == 0 {
+        // Re-sent too, every second at first: an event fired before the UI started listening is lost.
+        let resend = tick % if tick < 600 { 30 } else { 300 } == 0;
+        if now_hidden != hidden || resend {
             hidden = now_hidden;
             let _ = window.emit("hidden", hidden);
         }
         if tick % 15 == 0 {
             let now = platform::battery();
-            // Re-sent every 30 ticks like "hidden", so the UI gets it even if it started late.
-            if now != battery || tick % 30 == 0 {
+            if now != battery || resend {
                 battery = now;
                 let _ = window.emit("battery", battery);
             }
@@ -270,8 +269,11 @@ fn watch(window: WebviewWindow, hwnd: isize, mut origin: PhysicalPosition<i32>, 
         }
         foreground = now_foreground;
         platform::remember_foreground(now_foreground, hwnd);
-        // shortcut: polls at ~30Hz, swap for a low-level mouse hook if CPU use shows up
-        thread::sleep(Duration::from_millis(33));
+        // ~30 times a second while someone is there. With no input for a while nothing here changes by
+        // itself, so ~10 times. It goes on in whole threes, for the "every so many ticks" above.
+        let step = if idle > 2000 && !down { 3 } else { 1 };
+        tick = (tick / step + 1) * step;
+        thread::sleep(Duration::from_millis(33 * step));
     }
 }
 

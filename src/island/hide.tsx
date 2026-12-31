@@ -1,7 +1,7 @@
 // The bend: while the notch is out of the way (the mouse is near it, or it's hidden for good), touching
 // the middle of the screen's top edge grows a small bend out of it, and clicking that opens the island.
 // Also the setting that hides the notch for good, and the right-click menu that has it.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { AnimatePresence, motion, useReducedMotion, useSpring, useTransform } from "motion/react";
 import { Icon, type IconName } from "../components/icons";
@@ -28,12 +28,19 @@ export function Bend({ shown, onClick }: { shown: boolean; onClick: () => void }
   const still = useReducedMotion();
   const depth = useSpring(0, { stiffness: 210, damping: 21, mass: 0.9 });
   const lean = useSpring(0, { stiffness: 140, damping: 20 });
+  const mouse = useRef({ lean: 0, shown });
+  mouse.current.shown = shown;
   useEffect(() => {
+    if (shown) lean.jump(mouse.current.lean);
     if (still) depth.jump(shown ? DEPTH : 0);
     else depth.set(shown ? DEPTH : 0);
-  }, [shown, still, depth]);
+  }, [shown, still, depth, lean]);
+  // Only followed while the bend is there: drawing it for every move of the mouse costs something.
   useEffect(() => {
-    const off = listen<[number, number]>("cursor", ({ payload: [x] }) => lean.set(Math.max(-1, Math.min(1, x / (BEND.width / 2))) * LEAN));
+    const off = listen<[number, number]>("cursor", ({ payload: [x] }) => {
+      mouse.current.lean = Math.max(-1, Math.min(1, x / (BEND.width / 2))) * LEAN;
+      if (mouse.current.shown) lean.set(mouse.current.lean);
+    });
     return () => void off.then((f) => f());
   }, [lean]);
   const w = BEND.width;

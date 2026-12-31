@@ -7,6 +7,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { Icon, type IconName } from "../../components/icons";
 import { clockText, useNow } from "../../island/system";
 import { useTip } from "../../components/tooltip";
+import { useMove } from "../../island/move";
 import { Dial, Panel } from "../../components/dial";
 
 export type Media = {
@@ -58,6 +59,13 @@ export function artColor(src: string, none = FALLBACK): Promise<string> {
 
 const trackKey = (m: Media | null) => (m ? `${m.app}\u0001${m.title}\u0001${m.artist}` : "");
 
+/** Where the song is, for what shows it: only these are drawn again four times a second, and only while
+    they're on screen. (With the position in `Player` itself, the whole island was, all song long.) */
+export function usePosition({ media, now }: Player) {
+  useNow(media?.playing ? 250 : null);
+  return now();
+}
+
 export function useMedia(onTrackChange: () => void) {
   const [media, setMedia] = useState<Media | null>(null);
   const [art, setArt] = useState<string | null>(null);
@@ -94,17 +102,17 @@ export function useMedia(onTrackChange: () => void) {
     return () => { live = false; };
   }, [art]);
 
-  const now = useNow(media?.playing ? 250 : null);
-  let position = 0;
-  if (media) {
+  const position = () => {
+    if (!media) return 0;
+    const now = Date.now();
     const plausible = media.updated > now - 12 * 3600_000 && media.updated <= now + 1000;
     const since = media.playing ? now - (plausible ? media.updated : received.current) : 0;
-    position = Math.min(Math.max(media.position + since, 0), media.duration || Infinity);
-  }
+    return Math.min(Math.max(media.position + since, 0), media.duration || Infinity);
+  };
 
   const control = (action: "toggle" | "next" | "previous" | "shuffle" | "repeat") => {
     // Flip right away; the next report from the player confirms it.
-    if (action === "toggle") setMedia((m) => m && { ...m, playing: !m.playing, position, updated: Date.now() });
+    if (action === "toggle") setMedia((m) => m && { ...m, playing: !m.playing, position: position(), updated: Date.now() });
     if (action === "shuffle") setMedia((m) => (m && m.shuffle !== null ? { ...m, shuffle: !m.shuffle } : m));
     // Same order as Rust: off -> all -> one -> off.
     if (action === "repeat") setMedia((m) => (m && m.repeat !== null ? { ...m, repeat: m.repeat === 0 ? 2 : m.repeat === 2 ? 1 : 0 } : m));
@@ -116,7 +124,7 @@ export function useMedia(onTrackChange: () => void) {
     invoke("media_seek", { position: Math.round(to) }).catch(() => {});
   };
 
-  return { media, art, color, position, control, seek };
+  return { media, art, color, now: position, control, seek };
 }
 
 export type Player = ReturnType<typeof useMedia>;
@@ -132,18 +140,19 @@ export function Art({ src, size, radius }: { src: string | null; size: number; r
   );
 }
 
+const DANCE = [0.3, 1, 0.5, 1, 0.3], FLAT = 0.22;
+
+function LevelBar({ playing, color, height, pace, ahead }: { playing: boolean; color: string; height: number; pace: number; ahead: number }) {
+  const bar = useRef<HTMLSpanElement>(null);
+  useMove(bar, { kind: "bar", frames: playing ? DANCE : [FLAT, FLAT], pace }, playing, ahead);
+  return <span ref={bar} className={`w-0.75 rounded-full ${playing ? "" : "transition-transform duration-300"}`} style={{ height, background: color, transform: `scaleY(${FLAT})` }} />;
+}
+
 /** Level bars that dance while playing and rest flat while paused. */
 export function Bars({ playing, color, height = 14 }: { playing: boolean; color: string; height?: number }) {
   return (
     <div className="flex shrink-0 items-center gap-[2.5px]" style={{ height }}>
-      {[0.82, 1.04, 0.71, 0.93].map((duration, i) => (
-        <span key={i} className="w-0.75 rounded-full transition-transform duration-300"
-          style={{
-            height, background: color,
-            animation: playing ? `bar-dance ${duration}s ease-in-out ${-i * 0.27}s infinite alternate` : undefined,
-            transform: playing ? undefined : "scaleY(0.22)",
-          }} />
-      ))}
+      {[0.82, 1.04, 0.71, 0.93].map((s, i) => <LevelBar key={i} playing={playing} color={color} height={height} pace={s * 2} ahead={i * 0.27} />)}
     </div>
   );
 }
@@ -184,7 +193,8 @@ function Control({ icon, onClick, disabled, size = 20, active, color, tip }: {
 }
 
 function Seek({ player }: { player: Player }) {
-  const { media, position, color } = player;
+  const { media, color } = player;
+  const position = usePosition(player);
   const bar = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<number | null>(null);
   if (!media || media.duration <= 0) return null;
@@ -277,20 +287,29 @@ export function PlayButton({ player, size = 40 }: { player: Player; size?: numbe
   );
 }
 
-/** The player: the cover inside the dial, whose ticks light up as the song goes; title, seek bar and
-    controls beside it. */
-export function PlayerCard({ player, onLyrics }: { player: Player; onLyrics: () => void }) {
-  const { media, art, color, position } = player;
+function SongDial({ player }: { player: Player }) {
+  const { media, art, color } = player;
+  const position = usePosition(player);
   if (!media) return null;
-  const spotify = media.app === "Spotify";
-  const badge: IconName = spotify ? "spotify" : media.app === "linnotch" ? "library" : media.app === "Radio" ? "radio" : "audio";
   // A station has no length: its dial is lit while it's on.
   const turns = media.live ? (media.playing ? 1 : 0) : media.duration > 0 ? Math.min(position / media.duration, 1) : 0;
   return (
+    <Dial role="img" turns={turns} time={media.live ? "Live" : clockText(position)} caption={media.title} live={media.playing}
+      tone={[`color-mix(in srgb, ${color} 60%, #000)`, color]} face={<Art src={art} size={96} radius={48} />} />
+  );
+}
+
+/** The player: the cover inside the dial, whose ticks light up as the song goes; title, seek bar and
+    controls beside it. */
+export function PlayerCard({ player, onLyrics }: { player: Player; onLyrics: () => void }) {
+  const { media, color } = player;
+  if (!media) return null;
+  const spotify = media.app === "Spotify";
+  const badge: IconName = spotify ? "spotify" : media.app === "linnotch" ? "library" : media.app === "Radio" ? "radio" : "audio";
+  return (
     <Panel dial={
       <div className="relative shrink-0">
-        <Dial role="img" turns={turns} time={media.live ? "Live" : clockText(position)} caption={media.title} live={media.playing}
-          tone={[`color-mix(in srgb, ${color} 60%, #000)`, color]} face={<Art src={art} size={96} radius={48} />} />
+        <SongDial player={player} />
         <div className="absolute right-0.5 bottom-0.5 grid size-6.5 place-items-center rounded-full bg-black"
           style={{ color: spotify ? "#1ed760" : "#fff" }} {...useTip(media.app)}>
           <Icon name={badge} size={15} />
@@ -309,7 +328,7 @@ export function PlayerCard({ player, onLyrics }: { player: Player; onLyrics: () 
         {media.shuffle !== null ? (
           <Control icon="shuffle" size={16} tip="Shuffle" active={media.shuffle} color={color} onClick={() => player.control("shuffle")} />
         ) : media.can_seek ? (
-          <Control icon="back15" size={16} tip="Back 15 seconds" onClick={() => player.seek(position - 15_000)} />
+          <Control icon="back15" size={16} tip="Back 15 seconds" onClick={() => player.seek(player.now() - 15_000)} />
         ) : <span className="size-9" />}
         <Control icon="previous" size={18} onClick={() => player.control("previous")} disabled={!media.can_previous} />
         <PlayButton player={player} />
@@ -318,7 +337,7 @@ export function PlayerCard({ player, onLyrics }: { player: Player; onLyrics: () 
           <Control icon={media.repeat === 1 ? "repeatOne" : "repeat"} size={16} tip={REPEAT_TIP[media.repeat] ?? "Repeat"}
             active={media.repeat !== 0} color={color} onClick={() => player.control("repeat")} />
         ) : media.can_seek ? (
-          <Control icon="forward15" size={16} tip="Forward 15 seconds" onClick={() => player.seek(position + 15_000)} />
+          <Control icon="forward15" size={16} tip="Forward 15 seconds" onClick={() => player.seek(player.now() + 15_000)} />
         ) : <span className="size-9" />}
       </div>
     </Panel>
