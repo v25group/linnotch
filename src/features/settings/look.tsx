@@ -1,9 +1,11 @@
-// Settings → Look: how big the resting notch is, and the colour of switches, ticks and the open tab.
+// Settings → Look: whether it's a notch or a floating pill, how big it is at rest, and the colour of switches, ticks and the open tab.
 // Who lives in it is in kit.tsx. The colour is the CSS variable --tint, set on the page itself.
 import { useLayoutEffect, useState } from "react";
 import { motion } from "motion/react";
 import { useTip } from "../../components/tooltip";
+import { DROP_GAP } from "../../island/drop";
 import { Kit } from "../../island/kit";
+import { PILL_HEIGHT, PILL_KIT } from "../../island/system";
 import { load, save } from "../../lib/storage";
 
 const TINTS = { green: "#4fd18b", blue: "#5ab8ff", purple: "#b18cff", pink: "#ff7eb0", orange: "#ffa04d", yellow: "#ffd24a" };
@@ -12,6 +14,11 @@ type Tint = keyof typeof TINTS;
 const SIZES = { small: 0.85, normal: 1, large: 1.2 };
 type Size = keyof typeof SIZES;
 
+/** A notch hangs from the screen's top edge; a pill floats just under it, like the pop-ups. */
+const SHAPES = { notch: "Notch", pill: "Pill" };
+type Shape = keyof typeof SHAPES;
+
+const SHAPE_KEY = "island.shape";
 const TINT_KEY = "island.tint";
 const SIZE_KEY = "island.notchSize";
 const pick = <T extends object>(key: string, from: T, fallback: keyof T) => {
@@ -22,9 +29,13 @@ const pick = <T extends object>(key: string, from: T, fallback: keyof T) => {
 export function useLook() {
   const [tint, setTint] = useState<Tint>(() => pick(TINT_KEY, TINTS, "green"));
   const [size, setSize] = useState<Size>(() => pick(SIZE_KEY, SIZES, "normal"));
+  const [shape, setShape] = useState<Shape>(() => pick(SHAPE_KEY, SHAPES, "notch"));
+  // For the small pictures of the island in Settings.
+  useLayoutEffect(() => void (document.documentElement.dataset.shape = shape), [shape]);
   useLayoutEffect(() => document.documentElement.style.setProperty("--tint", TINTS[tint]), [tint]);
   return {
-    tint, size, scale: SIZES[size],
+    tint, size, scale: SIZES[size], shape, pill: shape === "pill",
+    setShape: (s: Shape) => (save(SHAPE_KEY, s), setShape(s)),
     setTint: (t: Tint) => (save(TINT_KEY, t), setTint(t)),
     setSize: (s: Size) => (save(SIZE_KEY, s), setSize(s)),
   };
@@ -61,16 +72,20 @@ export function Row({ label, children }: { label: string; children: React.ReactN
 }
 
 export function LookPane({ look }: { look: Look }) {
+  const round = look.pill ? PILL_HEIGHT / 2 : 14;
   return (
     <div className="flex flex-col gap-2.5">
       {/* The resting notch as it will look; the real one is open while you're here. */}
       <div className="flex h-24 justify-center overflow-hidden rounded-2xl bg-linear-to-b from-[#5d86ad] to-[#33506d]" aria-hidden>
-        <motion.div className="grid w-22 place-items-center rounded-b-[14px] bg-black" style={{ height: 34, transformOrigin: "50% 0" }}
-          initial={false} animate={{ scale: look.scale }} transition={{ type: "spring", stiffness: 380, damping: 26 }}>
-          <Kit mood="idle" />
+        <motion.div className="grid w-22 place-items-center bg-black" style={{ height: look.pill ? PILL_HEIGHT : 34, transformOrigin: "50% 0", borderBottomLeftRadius: round, borderBottomRightRadius: round }}
+          initial={false} animate={{ scale: look.scale, y: look.pill ? DROP_GAP : 0, borderTopLeftRadius: look.pill ? round : 0, borderTopRightRadius: look.pill ? round : 0 }} transition={{ type: "spring", stiffness: 380, damping: 26 }}>
+          <Kit mood="idle" size={look.pill ? PILL_KIT : undefined} />
         </motion.div>
       </div>
-      <Row label="Size of the notch">
+      <Row label="Shape">
+        {(Object.keys(SHAPES) as Shape[]).map((s) => <Choice key={s} label={SHAPES[s]} on={look.shape === s} onClick={() => look.setShape(s)} />)}
+      </Row>
+      <Row label="Size">
         {(Object.keys(SIZES) as Size[]).map((s) => <Choice key={s} label={cap(s)} on={look.size === s} onClick={() => look.setSize(s)} />)}
       </Row>
       <Row label="Colour">

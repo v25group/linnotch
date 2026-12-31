@@ -5,7 +5,7 @@ import { AnimatePresence, animate, motion, useMotionValue, usePresence, useReduc
 import { useMeasured } from "../lib/measure";
 import type { Flash } from "./system";
 
-export const DROP_GAP = 8;
+export const DROP_GAP = 6;
 export const DROP_RADIUS = 28;
 export const DROP_RING = "inset 0 0 0 1px rgb(255 255 255 / 0.09)";
 export const SPRING = { type: "spring", stiffness: 380, damping: 32 } as const;

@@ -287,7 +287,12 @@ export function faceOf(mood: Mood, battery: Battery | null, now: number): Mood {
 /** The resting notch: Kit, plus a small chip only for what's going on right now (music bars, a
     timer, a conversion, a task, an event within the hour). Battery only when low or charging; the
     mic/camera dots always, since they're a privacy signal. Its width follows the content. */
-export function Collapsed({ ref, mood, accent, battery, privacy, event, tools, conversion, bars, dev, modeChip }: {
+export const PILL_HEIGHT = 36;
+export const PILL_KIT = 22;
+
+export function Collapsed({ ref, mood, accent, battery, privacy, event, tools, conversion, bars, dev, modeChip, pill }: {
+  /** Round ends all around: they need more room inside than a notch, and Kit is a little smaller. */
+  pill?: boolean;
   ref?: React.Ref<HTMLDivElement>;
   /** What Kit shows; "idle" turns sleepy at night. */
   mood: Mood;
@@ -307,8 +312,8 @@ export function Collapsed({ ref, mood, accent, battery, privacy, event, tools, c
   const charging = !!battery?.plugged && battery.percent < 100;
   const low = !!battery && !battery.plugged && battery.percent <= 20;
   return (
-    <div ref={ref} className="mx-auto flex h-8.5 w-max min-w-22 items-center justify-center gap-2.5 px-3.5 text-[12.5px] font-medium whitespace-nowrap tabular-nums">
-      <Kit mood={faceOf(mood, battery, now)} accent={accent} />
+    <div ref={ref} className={`mx-auto flex w-max min-w-22 items-center justify-center gap-2.5 text-[12.5px] font-medium whitespace-nowrap tabular-nums ${pill ? "h-9 px-4.5" : "h-8.5 px-3.5"}`}>
+      <Kit mood={faceOf(mood, battery, now)} accent={accent} size={pill ? PILL_KIT : undefined} />
       {modeChip}
       {bars}
       <ToolChip tools={tools} />

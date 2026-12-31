@@ -149,7 +149,7 @@ function StyleCard({ name, hint, nav, count, onClick }: { name: string; hint: st
     <button onClick={onClick} aria-label={name} className="group flex min-w-0 flex-1 flex-col gap-1.5 text-left"
       onPointerEnter={() => setAt((i) => (i + 2) % dots)} onPointerLeave={() => setAt(1)}>
       <span className="relative flex h-18.5 w-full flex-col items-center gap-1 overflow-hidden rounded-2xl bg-linear-to-b from-[#5d86ad] to-[#33506d]" aria-hidden>
-        <span className="relative flex h-11 w-26 rounded-b-[12px] bg-black p-1.5">
+        <span className="relative flex h-11 w-26 rounded-b-[12px] bg-black p-1.5 [[data-shape=pill]_&]:mt-1 [[data-shape=pill]_&]:rounded-[12px]">
           <span className={`flex flex-1 flex-col gap-1.5 ${on === "dots" ? (nav.side === "right" ? "pr-3" : "pl-3") : ""}`}>
             <span className="h-1.5 w-1/2 rounded-full bg-white/30" />
             <span className="flex-1 rounded-md bg-white/10" />

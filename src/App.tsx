@@ -12,7 +12,7 @@ import { BEND, Bend, EDGE, IslandMenu, menuBox, useTucked, type MenuAt, type Men
 import { useRadio } from "./features/music/radio";
 import { MusicView, usePlaylists, useRecents, type MusicSection } from "./features/music/view";
 import { CONVERT, ConvertView, ISLAND_NOTES, ISLAND_PLAYER, OpenWithView, appAt, looksLikeFile, useOpenWith, withIslandPlayer } from "./features/files/openwith";
-import { COLOR, Collapsed, FlashView, chime, faceOf, flashColor, useSystem, type Flash, type Tool } from "./island/system";
+import { PILL_HEIGHT, COLOR, Collapsed, FlashView, chime, faceOf, flashColor, useSystem, type Flash, type Tool } from "./island/system";
 import { FocusFlash, useTools, type Ding } from "./features/timer/timer";
 import { TimerView } from "./features/timer/view";
 import { SystemView } from "./features/system/system";
@@ -24,7 +24,7 @@ import { useDnd } from "./features/notifications/dnd";
 import { useLook } from "./features/settings/look";
 import { useDockTabs, type HoverTab } from "./features/settings/tabs";
 import { PinDropView, PinsView, usePins } from "./features/pins/pins";
-import { DROP_GAP, Drop, DropPill, SPRING, dropWidth } from "./island/drop";
+import { DROP_GAP, DROP_RING, Drop, DropPill, SPRING, dropWidth } from "./island/drop";
 import { Rail, POINT_MS, type RailItem } from "./island/rail";
 import { RAIL_WIDTH, railLength } from "./island/railmath";
 import { useDwell } from "./lib/dwell";
@@ -669,7 +669,7 @@ export default function App() {
   }
   const slide = nav.style === "dots" ? { x: 0, y: from.current.way * 14 } : { x: from.current.way * 14, y: 0 };
   // The resting notch is drawn at the size chosen in Settings.
-  const rest = { width: (restWidth || 76) * look.scale, height: COLLAPSED.height * look.scale };
+  const rest = { width: (restWidth || 76) * look.scale, height: (look.pill ? PILL_HEIGHT : COLLAPSED.height) * look.scale };
   const size =
     view === "collapsed"
       ? rest
@@ -681,11 +681,14 @@ export default function App() {
   const tray = stage.kind === "ready" && stage.info.presets.length > 0 ? stage : null;
   // The open hover view gets the floating dock underneath instead.
   const dock = view === "hint" && !dragging && nav.style === "bar";
+  // A pill floats under the edge by as much as the pop-ups; the strip above it still counts as the island,
+  // or the mouse would leave it on the way down from the edge.
+  const gap = look.pill ? DROP_GAP : 0;
   isNear.current = (x, y, was) => {
     const by = was ? NEAR_OUT : NEAR;
-    return Math.abs(x) < rest.width / 2 + by && y < rest.height - COLLAPSED.height / 2 + by;
+    return Math.abs(x) < rest.width / 2 + by && y < gap + rest.height - COLLAPSED.height / 2 + by;
   };
-  const hitHeight = size.height + ((tray || dock) && trayHeight ? TRAY_GAP + trayHeight : 0);
+  const hitHeight = gap + size.height + ((tray || dock) && trayHeight ? TRAY_GAP + trayHeight : 0);
   const hitWidth = tray ? Math.max(size.width, TRAY_WIDTH) : size.width;
   // While the cursor is on the open island, the area that catches it never shrinks: switching to
   // a shorter tab would otherwise pull the dock out from under the cursor and close the island.
@@ -753,7 +756,9 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reportWidth, reportHeight, pinned, dropBox?.width, dropBox?.top, dropBox?.height]);
 
-  const radius = view === "collapsed" || view === "tucked" ? 14 * look.scale : 26;
+  const small = view === "collapsed" || view === "tucked";
+  const radius = small ? (look.pill ? rest.height / 2 : 14 * look.scale) : 26;
+  const topRadius = look.pill ? radius : 0;
   // Kit concentrates on a running task, bobs to music, else just hangs out.
   const mood: Mood = dev.running.length ? "focus" : playing ? "music" : "idle";
   const face = faceOf(mood, battery, Date.now());
@@ -790,16 +795,18 @@ export default function App() {
           )}
         </div>
       </Drop>
-      {/* The notch hangs from the top edge of the screen: square top, rounded bottom, curved ears. */}
+      {/* The notch hangs from the top edge of the screen: square top, rounded bottom, curved ears. A pill
+          floats under it, and goes up over the edge to get out of the way. */}
       <motion.div className="relative" style={{ transformOrigin: "50% 0%" }} initial={false}
-        animate={{ opacity: hidden ? 0 : 1, scaleX: view === "tucked" ? 0.7 : 1, scaleY: view === "tucked" ? 0 : 1 }}
-        transition={{ scaleX: SPRING, scaleY: SPRING, opacity: { duration: 0.12 } }}>
-        <Ear side="left" />
-        <Ear side="right" />
+        animate={{ opacity: hidden ? 0 : 1, marginTop: gap, y: look.pill && view === "tucked" ? -gap - COLLAPSED.height : 0,
+          scaleX: view === "tucked" ? 0.7 : 1, scaleY: view !== "tucked" ? 1 : look.pill ? 0.7 : 0 }}
+        transition={{ default: SPRING, opacity: { duration: 0.12 } }}>
+        <motion.div initial={false} animate={{ opacity: look.pill ? 0 : 1 }} transition={{ duration: 0.1 }} aria-hidden><Ear side="left" /><Ear side="right" /></motion.div>
       <motion.div
         className="relative overflow-hidden bg-black text-white"
         initial={false}
-        animate={{ ...size, borderBottomLeftRadius: radius, borderBottomRightRadius: radius }}
+        style={{ boxShadow: look.pill ? DROP_RING : undefined }}
+        animate={{ ...size, borderTopLeftRadius: topRadius, borderTopRightRadius: topRadius, borderBottomLeftRadius: radius, borderBottomRightRadius: radius }}
         transition={SPRING}
       >
         {/* Soft glow in the colour of what's shown. It rises from the bottom so the top edge stays
@@ -820,7 +827,7 @@ export default function App() {
           >
             {view === "collapsed" && (
               <div style={{ zoom: look.scale }}>
-              <Collapsed ref={restRef} battery={battery} privacy={privacy} event={event} tools={tools} conversion={conversion}
+              <Collapsed ref={restRef} pill={look.pill} battery={battery} privacy={privacy} event={event} tools={tools} conversion={conversion}
                 mood={mood} accent={player.color}
                 bars={playing ? <Bars playing color={player.color} /> : undefined}
                 modeChip={<ModeChip mode={modes.active} />}
