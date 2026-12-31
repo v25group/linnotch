@@ -61,6 +61,10 @@ function loadOrder(): HoverTab[] {
   }
   return ordered(saved, DOCK.map((t) => t.id));
 }
+/** What the Music tab shows first while something plays. */
+export type MusicStart = "playing" | "lyrics";
+const MUSIC = "island.musicStart";
+
 const loadOpens = (): OpensOn => {
   const saved = load(OPENS);
   return saved === "last" || DOCK.some((t) => t.id === saved) ? (saved as OpensOn) : "auto";
@@ -103,6 +107,8 @@ export function useDockTabs(dev: { on: boolean; toggle: () => void }) {
     save(ORDER, JSON.stringify(next));
     setOrder(next);
   };
+  const [music, setMusic] = useState<MusicStart>(() => (load(MUSIC) === "lyrics" ? "lyrics" : "playing"));
+  const startMusic = (m: MusicStart) => (save(MUSIC, m), setMusic(m));
   const openOn = (o: OpensOn) => (save(OPENS, o), setOpensOn(o));
   /** Whether its switch can be flipped: Settings can't go, and MIN_TABS stay. */
   const canToggle = (id: HoverTab) => id !== "settings" && (!shown(id) || count > MIN_TABS);
@@ -113,7 +119,7 @@ export function useDockTabs(dev: { on: boolean; toggle: () => void }) {
     save(KEY, JSON.stringify(next));
     setHidden(next);
   };
-  return { shown, list, canToggle, toggle, arrange, opensOn, openOn, nav, changeNav };
+  return { music, startMusic, shown, list, canToggle, toggle, arrange, opensOn, openOn, nav, changeNav };
 }
 export type DockTabs = ReturnType<typeof useDockTabs>;
 

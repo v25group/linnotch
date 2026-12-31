@@ -12,7 +12,7 @@ import { Now, Sections } from "../../components/dial";
 import { useTip } from "../../components/tooltip";
 import { load, save } from "../../lib/storage";
 import { ShortcutsView } from "./shortcuts";
-import { LookPane, type Look } from "./look";
+import { Choice, LookPane, Row, type Look } from "./look";
 import { KitPane } from "./kit";
 import { useCompanion } from "../../island/companion";
 import { TabsPanel, type DockTabs, type HoverTab } from "./tabs";
@@ -180,10 +180,14 @@ function Switches({ tuck }: { tuck: Tucked }) {
   );
 }
 
-function GeneralPane({ updater, tuck }: { updater: Updater; tuck: Tucked }) {
+function GeneralPane({ updater, tuck, tabs }: { updater: Updater; tuck: Tucked; tabs: DockTabs }) {
   return (
     <div className="flex flex-col gap-2.5">
       <Switches tuck={tuck} />
+      <Row label="Music opens with">
+        <Choice label="Player" on={tabs.music === "playing"} onClick={() => tabs.startMusic("playing")} />
+        <Choice label="Lyrics" hint={"The words of the song that's playing.\nWithout one, the player"} on={tabs.music === "lyrics"} onClick={() => tabs.startMusic("lyrics")} />
+      </Row>
       <UpdateCard updater={updater} />
       {/* What it is, who makes it, and where to report things. */}
       <div className="flex items-center gap-1.5 px-1 text-[11px] text-white/40">
@@ -221,7 +225,7 @@ export function SettingsView({ updater, skin, look, tuck, tabs, onOpenTab }: {
         <Now />
         <Sections id="settings-pane" items={PANES} value={pane} onPick={setPane} counts={{ general: updater.status.kind === "available" ? 1 : 0, kit: +fresh }} />
       </div>
-      {pane === "general" ? <GeneralPane updater={updater} tuck={tuck} />
+      {pane === "general" ? <GeneralPane updater={updater} tuck={tuck} tabs={tabs} />
         : pane === "look" ? <LookPane look={look} />
         : pane === "kit" ? <KitPane skin={skin} />
         : pane === "tabs" ? <TabsPanel tabs={tabs} onOpen={onOpenTab} /> : <ShortcutsView />}

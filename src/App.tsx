@@ -443,7 +443,9 @@ export default function App() {
     : dockTabs.shown("system") ? "system"
     : dockTabs.shown("timer") ? "timer" : dockTabs.list[0].id);
   const [tab, setTab] = useState<HoverTab>(defaultTab);
-  const [section, setSection] = useState<MusicSection>("playing");
+  const [section, setSection] = useState<MusicSection>(dockTabs.music);
+  // Chosen in Settings: from then on the Music tab shows that.
+  useEffect(() => setSection(dockTabs.music), [dockTabs.music]);
   // A text file dropped on the notes tile, for the Notes tab to open.
   const [noteToOpen, setNoteToOpen] = useState<{ path: string; nonce: number } | null>(null);
   const [over, setOver] = useState(false);
@@ -471,7 +473,7 @@ export default function App() {
   useEffect(() => {
     if (!hovered || forced) return;
     setTab(defaultTab);
-    setSection("playing");
+    setSection(dockTabs.music);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hovered]);
   useEffect(() => {
@@ -500,7 +502,7 @@ export default function App() {
   const onShortcut = useRef((_: string) => {});
   onShortcut.current = (action) => {
     // The same shortcut again closes what it opened.
-    const open = (t: HoverTab, s: MusicSection = "playing") => {
+    const open = (t: HoverTab, s: MusicSection = dockTabs.music) => {
       if (forced && tab === t && (t !== "music" || section === s)) return setForced(false);
       setTab(t);
       setSection(s);
