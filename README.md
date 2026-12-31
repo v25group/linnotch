@@ -85,7 +85,7 @@ The installer can start linnotch when you sign in, and installs Microsoft Edge W
 linnotch runs on your PC and has no account, analytics or tracking. It only goes online for:
 
 - **Radio:** the station list and streams, from Radio Browser and the stations themselves.
-- **Lyrics:** off until you turn it on in the lyrics themselves. Then, only while they're open, the name and artist of the song go to [LRCLIB](https://lrclib.net), a free collection of lyrics.
+- **Lyrics:** off until you turn it on in the lyrics themselves. Then, only while they're open, the name, artist and album of the song go to [LRCLIB](https://lrclib.net), a free collection of lyrics.
 - **GitHub:** updates, FFmpeg if you choose to download it for converting files, and the GitHub pane if you use it, through your own GitHub CLI.
 
 Notifications, clipboard history, screenshots and notes never leave your PC, and what you play doesn't either unless you turn on lyrics. Clipboard history lives only in memory; just the items you pin are saved, in `%APPDATA%\linnotch`, and the uninstaller removes them. The last 3 days of notifications are saved on this PC too, except messages with a one-time code, until you clear them or uninstall.

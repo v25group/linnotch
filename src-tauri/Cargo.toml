@@ -30,6 +30,7 @@ png = "0.18"
 ureq = "3"
 arboard = "3.7.0"
 tauri-plugin-drag = "2"
+unicode-normalization = "0.1.26"
 
 [target.'cfg(windows)'.dependencies]
 base64 = "0.23"
