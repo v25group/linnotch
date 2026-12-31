@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 1.3.0
+
+No new tabs this time: what's there got better, and linnotch is much lighter.
 
 - **Notch or pill:** in **Settings → Look** the island can float as a pill just under the edge of the screen, like the pop-ups, instead of hanging from it. The notch stays the default.
 - **Pop-ups fall as a drop:** the notch slips away, a drop falls from the middle of the top edge and opens into the pop-up, a capsule of its own. Afterwards it closes into a drop again, goes back up, and the notch returns. Click a pop-up, or the edge above it, to open the island.

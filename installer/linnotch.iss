@@ -3,10 +3,10 @@
 ; can start linnotch at sign-in, and installs WebView2 if it's missing.
 
 #ifndef AppVersion
-  #define AppVersion "1.2.1"
+  #define AppVersion "1.3.0"
 #endif
 #ifndef FileVersion
-  #define FileVersion "1.2.1.999"
+  #define FileVersion "1.3.0.999"
 #endif
 #define AppName "linnotch"
 #define AppExe "linnotch.exe"
