@@ -3,6 +3,7 @@
 
 use base64::Engine;
 use lofty::prelude::*;
+use lofty::tag::ItemKey;
 use serde::Serialize;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -23,7 +24,7 @@ pub struct Track {
     duration: u64,
 }
 
-fn playable(path: &Path) -> bool {
+pub(crate) fn playable(path: &Path) -> bool {
     path.extension().and_then(|e| e.to_str()).is_some_and(|e| PLAYABLE.contains(&e.to_ascii_lowercase().as_str()))
 }
 
@@ -77,6 +78,14 @@ fn read_track(path: &Path) -> Track {
         album: text(tag.and_then(|t| t.album())),
         duration: file.map_or(0, |f| f.properties().duration().as_millis() as u64),
     }
+}
+
+/// The words saved in the song file, if any.
+pub(crate) fn lyrics_tag(path: &Path) -> Option<String> {
+    let file = open(path)?;
+    file.tags().iter().find_map(|t| {
+        [ItemKey::Lyrics, ItemKey::UnsyncLyrics].into_iter().find_map(|k| t.get_string(k)).map(str::to_string).filter(|w| !w.trim().is_empty())
+    })
 }
 
 /// Scans `dir` (default: the user's Music folder) and lets the webview play files from it.

@@ -279,7 +279,7 @@ export function PlayButton({ player, size = 40 }: { player: Player; size?: numbe
 
 /** The player: the cover inside the dial, whose ticks light up as the song goes; title, seek bar and
     controls beside it. */
-export function PlayerCard({ player }: { player: Player }) {
+export function PlayerCard({ player, onLyrics }: { player: Player; onLyrics: () => void }) {
   const { media, art, color, position } = player;
   if (!media) return null;
   const spotify = media.app === "Spotify";
@@ -297,9 +297,12 @@ export function PlayerCard({ player }: { player: Player }) {
         </div>
       </div>
     }>
-      <div className="min-w-0">
-        <Marquee text={media.title} className="text-[15px] font-semibold" />
-        <div className="truncate text-[12px] text-white/60">{media.artist || media.album || media.app}</div>
+      <div className="flex items-center gap-1">
+        <div className="min-w-0 flex-1">
+          <Marquee text={media.title} className="text-[15px] font-semibold" />
+          <div className="truncate text-[12px] text-white/60">{media.artist || media.album || media.app}</div>
+        </div>
+        <Control icon="lyrics" size={16} tip="Lyrics" onClick={onLyrics} />
       </div>
       {media.live ? <LiveBadge playing={media.playing} info={media.album} /> : <Seek player={player} />}
       <div className="-mx-1 flex items-center justify-between">

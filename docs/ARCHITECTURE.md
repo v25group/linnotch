@@ -15,7 +15,7 @@ linnotch/
 │   ├── lib/                  Small helpers: storage (localStorage that never throws)
 │   ├── island/               The resting notch, its pop-ups (battery, volume…) and the capsule they drop out in (drop.tsx), the tabs as dots at the side (rail.tsx, its maths in railmath.ts), hiding it and its menu; Kit (kit.tsx), and Kit out on the screen (pet.tsx, body.tsx)
 │   └── features/             One folder per tab or feature
-│       ├── music/            The Music tab (view.tsx): now playing, songs + player, playlists, radio
+│       ├── music/            The Music tab (view.tsx): now playing, lyrics (lyrics.tsx, lrc.ts), songs + player, playlists, radio
 │       ├── system/           System tab: how busy the PC is
 │       ├── timer/            Timer, Pomodoro, stopwatch, alarms (+ the text parsers)
 │       ├── clipboard/        Clipboard history (+ the smart JSON/JWT/… detector)
@@ -25,7 +25,7 @@ linnotch/
 │       ├── downloads/        "Download finished" pop-up
 │       ├── files/            Drag a file in: Open with / Convert
 │       ├── tray/             Tray: files dropped on the notch, to drag out later
-│       ├── controls/         Controls: volume, brightness, sound output, microphone, keep awake
+│       ├── controls/         Controls: volume, the volume of each app (mixer.tsx), brightness, sound output, microphone, keep awake
 │       ├── developer/        Developer tab: tasks, Claude Code, ports, GitHub, tools
 │       ├── pins/             Bookshelf: pinned apps, folders and files
 │       └── settings/         Settings tab: updates, look, shortcuts, the tabs: bar or dots, which ones, their order
@@ -36,6 +36,8 @@ linnotch/
 │   ├── src/controls.rs       Sets volume, brightness, sound output and mic mute; keeps the PC awake
 │   ├── src/media.rs          Now playing (Windows media controls)
 │   ├── src/library.rs        Music folder scan, tags, cover art
+│   ├── src/lyrics.rs         Lyrics: from the song file, an .lrc file, or LRCLIB once turned on
+│   ├── src/mixer.rs          The volume of each app
 │   ├── src/radio.rs          Song-on-air titles from radio streams
 │   ├── src/convert.rs        File conversion through FFmpeg
 │   ├── src/ffmpeg.rs         Downloads FFmpeg when the PC has none: one pinned build

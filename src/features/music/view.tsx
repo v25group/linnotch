@@ -10,9 +10,10 @@ import { load, save } from "../../lib/storage";
 import { Round, Sure } from "../../components/controls";
 import { Cover, SongRow, SongsView, type Library, type LocalPlayer, type Track } from "./library";
 import { Ambient, Art, Bars, PlayButton, PlayerCard, type Player } from "./media";
+import { LyricsView } from "./lyrics";
 import { RadioView, StationLogo, countClick, type Radio } from "./radio";
 
-export type MusicSection = "playing" | "songs" | "playlists" | "radio";
+export type MusicSection = "playing" | "lyrics" | "songs" | "playlists" | "radio";
 const SECTIONS: { id: MusicSection; label: string; icon: IconName }[] = [
   { id: "playing", label: "Now playing", icon: "audio" },
   { id: "songs", label: "Songs", icon: "library" },
@@ -90,10 +91,12 @@ async function playSaved(local: LocalPlayer, tracks: Track[], at: number | "shuf
   return null;
 }
 
-export function MusicView({ section, onSection, player, local, library, radio, recents, playlists }: {
+export function MusicView({ section: asked, onSection, player, local, library, radio, recents, playlists }: {
   section: MusicSection; onSection: (s: MusicSection) => void; player: Player; local: LocalPlayer;
   library: Library; radio: Radio; recents: Track[]; playlists: Playlists;
 }) {
+  // Lyrics are of what's playing: without that, back to the player.
+  const section = asked === "lyrics" && !player.media ? "playing" : asked;
   const [adding, setAdding] = useState<Track | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => setAdding(null), [section]);
@@ -111,20 +114,21 @@ export function MusicView({ section, onSection, player, local, library, radio, r
     <div className="relative flex grow flex-col gap-2.5 px-1">
       {player.media && <Ambient src={player.art} />}
       <div className="flex h-6 items-center gap-2">
-        <div className="text-[13px] font-semibold">{SECTIONS.find((s) => s.id === section)!.label}</div>
+        <div className="text-[13px] font-semibold">{section === "lyrics" ? "Lyrics" : SECTIONS.find((s) => s.id === section)!.label}</div>
         <div className="flex min-w-0 flex-1 items-center justify-center gap-2.5">
           <Now />
-          {player.media && section === "playing" && <Bars playing={player.media.playing} color={player.color} />}
+          {player.media && (section === "playing" || section === "lyrics") && <Bars playing={player.media.playing} color={player.color} />}
         </div>
-        <Sections id="music-section" items={SECTIONS} value={section} onPick={onSection} />
+        <Sections id="music-section" items={SECTIONS} value={section === "lyrics" ? "playing" : section} onPick={onSection} />
       </div>
 
       {section === "playing" && (
         // With the tabs at the side the island can be higher than this needs: then it sits in the middle (58: the header and the padding).
         <div className="flex flex-col justify-center gap-2.5" style={{ minHeight: "calc(var(--rail-height, 0px) - 58px)" }}>
-          {player.media ? <PlayerCard player={player} /> : <><Quiet onSection={onSection} /><Recents tracks={recents} onPlay={play} /></>}
+          {player.media ? <PlayerCard player={player} onLyrics={() => onSection("lyrics")} /> : <><Quiet onSection={onSection} /><Recents tracks={recents} onPlay={play} /></>}
         </div>
       )}
+      {section === "lyrics" && <LyricsView player={player} path={player.media?.app === "linnotch" ? local.track?.path : undefined} height={listHeight} />}
       {/* Hidden, not removed, while adding a song: the search and the scroll position stay. */}
       {section === "songs" && (
         <div className={adding ? "hidden" : undefined}>

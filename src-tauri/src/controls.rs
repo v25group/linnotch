@@ -34,10 +34,10 @@ pub struct Controls {
     outputs: Vec<Output>,
 }
 
-type Res<T> = windows::core::Result<T>;
+pub(crate) type Res<T> = windows::core::Result<T>;
 
 /// Runs `f` off the main thread, with COM ready.
-async fn com<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
+pub(crate) async fn com<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
         f()
@@ -46,7 +46,7 @@ async fn com<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Send + '
     .map_err(|e| e.to_string())?
 }
 
-fn devices() -> Res<IMMDeviceEnumerator> {
+pub(crate) fn devices() -> Res<IMMDeviceEnumerator> {
     unsafe { CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL) }
 }
 

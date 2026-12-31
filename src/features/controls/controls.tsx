@@ -1,12 +1,13 @@
 // The Controls tab: volume, brightness, sound output, microphone, keep awake and Do Not Disturb in one
 // place (src-tauri/src/controls.rs), and the modes that set several at once (modes.tsx). Ctrl+Alt+K mutes the microphone from anywhere.
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { Round } from "../../components/controls";
-import { BLUE, Dial, Now, Panel, YELLOW, atText, type Tone } from "../../components/dial";
+import { BLUE, Dial, Now, Panel, YELLOW, atText } from "../../components/dial";
 import { Icon, type IconName } from "../../components/icons";
-import { useTip } from "../../components/tooltip";
+import { GREY, Slider, useLevel } from "./level";
+import { Mixer } from "./mixer";
 import { ModeButtons, ModeEditor, type Modes } from "./modes";
 
 type Volume = { percent: number; muted: boolean };
@@ -14,7 +15,6 @@ type Output = { id: string; name: string; on: boolean };
 type Controls = { volume: Volume | null; brightness: number | null; mic_muted: boolean | null; outputs: Output[] };
 
 const EVERY = 1500;
-const GREY: Tone = ["#6b6b70", "#b8b8be"];
 
 /** Keeping the PC awake: until when (0 is until it's turned off), or null. */
 export function useAwake() {
@@ -29,51 +29,6 @@ export function useAwake() {
   return { until, set };
 }
 export type Awake = ReturnType<typeof useAwake>;
-
-/** A value being dragged: shown at once, sent one at a time with the latest always last. */
-function useLevel(actual: number, send: (v: number) => Promise<unknown>, onError: (e: string) => void) {
-  const [mine, setMine] = useState<number | null>(null);
-  const next = useRef<number | null>(null), busy = useRef(false), settle = useRef(0);
-  useEffect(() => () => clearTimeout(settle.current), []);
-  const pump = async () => {
-    if (busy.current) return;
-    busy.current = true;
-    while (next.current !== null) {
-      const v = next.current;
-      next.current = null;
-      await send(v).catch((e) => onError(String(e)));
-    }
-    busy.current = false;
-    // Windows reports the new value a moment later; until then, what was asked for.
-    clearTimeout(settle.current);
-    settle.current = window.setTimeout(() => setMine(null), 700);
-  };
-  const set = (v: number) => {
-    clearTimeout(settle.current);
-    const value = Math.min(100, Math.max(0, Math.round(v)));
-    next.current = value;
-    setMine(value);
-    void pump();
-  };
-  return [mine ?? actual, set] as const;
-}
-
-function Slider({ label, icon, value, tone, onChange, button }: {
-  label: string; icon: IconName; value: number; tone: Tone; onChange: (v: number) => void; button?: { label: string; onClick: () => void };
-}) {
-  const tip = useTip(button?.label);
-  return (
-    <div className="relative h-8 overflow-hidden rounded-full bg-white/10 has-focus-visible:ring-2 has-focus-visible:ring-white/50" onWheel={(e) => onChange(value + (e.deltaY < 0 ? 4 : -4))}>
-      <span className="absolute inset-y-0 left-0 rounded-full" style={{ width: `calc(2rem + (100% - 2rem) * ${value / 100})`, background: `linear-gradient(to right, ${tone[0]}, color-mix(in srgb, ${tone[1]} 55%, ${tone[0]}))` }} />
-      <span className="absolute inset-y-0 right-3 grid place-items-center text-[11.5px] font-semibold tabular-nums" style={{ textShadow: "0 0 4px rgb(0 0 0 / 0.55)" }}>{value}%</span>
-      <input type="range" min={0} max={100} value={value} aria-label={label} onChange={(e) => onChange(Number(e.target.value))}
-        className="absolute inset-0 size-full cursor-pointer opacity-0" />
-      {button ? (
-        <button onClick={button.onClick} aria-label={button.label} {...tip} className="absolute inset-y-0 left-0 grid w-8 place-items-center rounded-full text-white hover:bg-black/15"><Icon name={icon} size={15} /></button>
-      ) : <span className="pointer-events-none absolute inset-y-0 left-0 grid w-8 place-items-center text-white"><Icon name={icon} size={15} /></span>}
-    </div>
-  );
-}
 
 function Tile({ icon, label, state, on, color, disabled, onClick }: {
   icon: IconName; label: string; state: string; on: boolean; color: string; disabled?: boolean; onClick: () => void;
@@ -132,7 +87,7 @@ export function ControlsView({ modes, ...rest }: { awake: Awake; dnd: boolean; o
 function Panels({ awake, dnd, onDnd, micUsers, modes, onEdit }: { awake: Awake; dnd: boolean; onDnd: () => void; micUsers: string[]; modes: Modes; onEdit: () => void }) {
   const [now, setNow] = useState<Controls | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [open, setOpen] = useState<"outputs" | "awake" | null>(null);
+  const [open, setOpen] = useState<"outputs" | "apps" | "awake" | null>(null);
   const [touched, setTouched] = useState<"sound" | "screen">("sound");
   const refresh = useCallback(() => invoke<Controls>("controls_now").then(setNow, (e) => setError(String(e))), []);
   useEffect(() => {
@@ -180,14 +135,18 @@ function Panels({ awake, dnd, onDnd, micUsers, modes, onEdit }: { awake: Awake; 
             onChange={(v) => (setTouched("sound"), setVolume(v))} button={{ label: muted ? "Unmute" : "Mute", onClick: () => (setTouched("sound"), run("volume_mute", { on: !muted })) }} />
         )}
         {now?.brightness != null && <Slider label="Brightness" icon="sun" value={light} tone={YELLOW} onChange={(v) => (setTouched("screen"), setLight(v))} />}
-        {output && <button onClick={() => setOpen(open === "outputs" ? null : "outputs")} disabled={!many} aria-expanded={open === "outputs"} aria-label={`Sound output: ${device}`}
-          className="flex h-8 items-center gap-2 rounded-full bg-white/6 pr-3 pl-2 text-left enabled:hover:bg-white/10">
+        {output && <div className="flex gap-1.5"><button onClick={() => setOpen(open === "outputs" ? null : "outputs")} disabled={!many} aria-expanded={open === "outputs"} aria-label={`Sound output: ${device}`}
+          className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-full bg-white/6 pr-3 pl-2 text-left enabled:hover:bg-white/10">
           <span className="text-white/60"><Icon name={deviceIcon(output?.name ?? "")} size={15} /></span>
           <span className="min-w-0 flex-1 truncate text-[11.5px]"><span className="font-medium">{device}</span> <span className="text-white/45">{maker}</span></span>
           {many && <span className="text-[10.5px] font-medium text-white/60">{open === "outputs" ? "Close" : "Change"}</span>}
-        </button>}
+        </button>
+        <button onClick={() => setOpen(open === "apps" ? null : "apps")} aria-expanded={open === "apps"} aria-label="Volume of each app"
+          className={`flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-[11.5px] font-medium transition-colors ${open === "apps" ? "bg-white text-black" : "bg-white/6 hover:bg-white/10"}`}>
+          <Icon name="controls" size={13} />Apps
+        </button></div>}
       </Panel>
-      {open === "outputs" ? (
+      {open === "apps" ? <Mixer onError={setError} /> : open === "outputs" ? (
         <div className="no-scrollbar flex max-h-26 flex-col gap-1 overflow-y-auto">
           {now?.outputs.map((o) => {
             const [name, by] = deviceName(o.name);
@@ -219,7 +178,7 @@ function Panels({ awake, dnd, onDnd, micUsers, modes, onEdit }: { awake: Awake; 
           <Tile icon="dnd" label="Do Not Disturb" on={dnd} color="#5e5ce6" state={dnd ? "On" : "Off"} onClick={onDnd} />
         </div>
       )}
-      {open !== "outputs" && modes.modes.length > 0 && <ModeButtons modes={modes} />}
+      {open !== "outputs" && open !== "apps" && modes.modes.length > 0 && <ModeButtons modes={modes} />}
     </div>
   );
 }

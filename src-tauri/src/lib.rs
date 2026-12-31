@@ -15,8 +15,11 @@ mod focus;
 #[cfg(windows)]
 mod grab;
 mod library;
+mod lyrics;
 #[cfg(windows)]
 mod notes;
+#[cfg(windows)]
+mod mixer;
 #[cfg(windows)]
 mod pins;
 #[cfg(windows)]
@@ -444,7 +447,7 @@ pub fn run() {
             downloads::open_download, openwith::apps_for, openwith::open_with, radio::radio_watch, radio::radio_stop,
             dev::focus_window, dev::ports, dev::stop_port, dev::open_url, dev::meters, dev::github, dev::dev_setup, dev::install_cli, dev::connect_claude, clipboard::clipboard_write,
             dev::answer_ask, dev::free_port, dev::containers, dev::stop_container, dev::shell_watch, notes::notes_list, notes::note_read, notes::note_write, notes::note_new, notes::note_import, notes::note_delete, notes::note_open, update::update_check, update::update_install,
-            focus::focus_apps, focus::focus_app, focus::focus_set, focus::focus_clear, pins::pin_info, pins::pin_open, pins::tray_copy, controls::controls_now, controls::volume_set, controls::volume_mute, controls::mic_mute, controls::brightness_set, controls::output_set, controls::awake_now, controls::awake_set, controls::power, startup_get, startup_set, quit, pet::pet_set, pet::pet_now, pet::pet_press, pet::pet_menu, pet::pet_mood, pet::pet_cheer, grab::grab_start, grab::grab_shot, grab::grab_ready, grab::grab_cancel, grab::grab_done, stats::system_now, stats::system_about])
+            focus::focus_apps, focus::focus_app, focus::focus_set, focus::focus_clear, pins::pin_info, pins::pin_open, pins::tray_copy, controls::controls_now, mixer::mixer_now, mixer::mixer_set, mixer::mixer_mute, lyrics::lyrics, controls::volume_set, controls::volume_mute, controls::mic_mute, controls::brightness_set, controls::output_set, controls::awake_now, controls::awake_set, controls::power, startup_get, startup_set, quit, pet::pet_set, pet::pet_now, pet::pet_press, pet::pet_menu, pet::pet_mood, pet::pet_cheer, grab::grab_start, grab::grab_shot, grab::grab_ready, grab::grab_cancel, grab::grab_done, stats::system_now, stats::system_about])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

@@ -17,8 +17,8 @@ Made by [V25Group](https://www.v25group.com/) (Venticinque Aeyon Groupe).
 | Tab | What's in it |
 | --- | --- |
 | **System** | How busy your PC is: processor, memory, graphics, storage and battery on a dial, the apps using it most, network speed, and how long it has been on. Only measured while the tab is open. |
-| **Controls** | Volume, brightness of the built-in screen, where the sound plays, and buttons to mute the microphone (Ctrl+Alt+K from anywhere), keep the PC awake (30 minutes to 2 hours, or until you turn it off), and Do Not Disturb. Restart and shut down are at the top right; both ask first. **Modes** (Work, Meeting, Study, Night, or your own) set several of these with one click, start a timer and open your apps; clicking again puts things back. |
-| **Music** | **Now playing**: controls for Spotify, browsers and any app using Windows media controls, with cover art, seek bar, shuffle and repeat, and what linnotch played last. **Songs**: plays a music folder of your choice. **Playlists** of those songs. **Radio**: over 50,000 live stations from Radio Browser, with what's on air, favourites, and India / Tamil / genre filters. |
+| **Controls** | Volume, for the whole PC and for each app, brightness of the built-in screen, where the sound plays, and buttons to mute the microphone (Ctrl+Alt+K from anywhere), keep the PC awake (30 minutes to 2 hours, or until you turn it off), and Do Not Disturb. Restart and shut down are at the top right; both ask first. **Modes** (Work, Meeting, Study, Night, or your own) set several of these with one click, start a timer and open your apps; clicking again puts things back. |
+| **Music** | **Now playing**: controls for Spotify, browsers and any app using Windows media controls, with cover art, seek bar, shuffle and repeat, what linnotch played last, and **lyrics** that follow the song. **Songs**: plays a music folder of your choice. **Playlists** of those songs. **Radio**: over 50,000 live stations from Radio Browser, with what's on air, favourites, and India / Tamil / genre filters. |
 | **Timer** | A dial with everything next to it. **Pomodoro**: focus, break and long break, four sessions, a to-do to work on, and the sessions you finished today. **Timer** of any length with a label, **Focus** (pick the apps you work in; any other app is minimised and pop-ups are quiet until the time is up), **Stopwatch** with laps, **Alarms**. |
 | **Clipboard** | Your last copies as cards; click one to paste it where you were. Search them, filter by text, links, images or colours, and pin what you paste often. Passwords are never kept, and API keys are hidden and forgotten after a minute. |
 | **Tray** | Files and folders you dropped on the notch. Drag one, or all of them, out into any app, or copy them to paste. The originals stay where they are. |
@@ -85,9 +85,10 @@ The installer can start linnotch when you sign in, and installs Microsoft Edge W
 linnotch runs on your PC and has no account, analytics or tracking. It only goes online for:
 
 - **Radio:** the station list and streams, from Radio Browser and the stations themselves.
+- **Lyrics:** off until you turn it on in the lyrics themselves. Then, only while they're open, the name and artist of the song go to [LRCLIB](https://lrclib.net), a free collection of lyrics.
 - **GitHub:** updates, FFmpeg if you choose to download it for converting files, and the GitHub pane if you use it, through your own GitHub CLI.
 
-Notifications, clipboard history, screenshots, notes and media info never leave your PC. Clipboard history lives only in memory; just the items you pin are saved, in `%APPDATA%\linnotch`, and the uninstaller removes them. The last 3 days of notifications are saved on this PC too, except messages with a one-time code, until you clear them or uninstall.
+Notifications, clipboard history, screenshots and notes never leave your PC, and what you play doesn't either unless you turn on lyrics. Clipboard history lives only in memory; just the items you pin are saved, in `%APPDATA%\linnotch`, and the uninstaller removes them. The last 3 days of notifications are saved on this PC too, except messages with a one-time code, until you clear them or uninstall.
 
 ## Feedback
 
